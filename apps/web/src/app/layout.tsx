@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Mono, Instrument_Sans, Lora } from "next/font/google";
+import { DM_Mono, Instrument_Sans, Lora, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 
 import { AppBackground } from "@/components/app-background";
@@ -10,6 +10,13 @@ import { WellnessDisclaimer } from "@/components/wellness-disclaimer";
 const instrumentSans = Instrument_Sans({
   variable: "--font-instrument-sans",
   subsets: ["latin"],
+});
+
+// Hindi letters for every font stack (see --font-sans in globals.css). Only
+// the Devanagari subset: Latin text keeps the fonts above.
+const notoDevanagari = Noto_Sans_Devanagari({
+  variable: "--font-noto-devanagari",
+  subsets: ["devanagari"],
 });
 
 // Reserved for small caption/data-style text (tracked uppercase labels,
@@ -45,7 +52,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${instrumentSans.variable} ${dmMono.variable} ${lora.variable} h-full antialiased`}
+      className={`${instrumentSans.variable} ${dmMono.variable} ${lora.variable} ${notoDevanagari.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <a

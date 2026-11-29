@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useAnswerHealthProfileQuestion, useHealthProfile } from '@/lib/health-profile/use-health-profile';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import HealthProfileOnboardingPage from './page';
 
 jest.mock('next/navigation', () => ({
@@ -83,5 +84,76 @@ describe('HealthProfileOnboardingPage', () => {
     });
     render(<HealthProfileOnboardingPage />);
     expect(screen.getByRole('status')).toHaveTextContent(/all set/i);
+  });
+
+  describe('in Hindi', () => {
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    it('shows the intro card in Hindi', async () => {
+      mockUseHealthProfile.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: { profile: null, isComplete: false, nextQuestion: 'age' },
+        refetch: jest.fn(),
+      });
+      await renderInLanguage(<HealthProfileOnboardingPage />, 'hi');
+      expect(screen.getByRole('heading', { name: 'स्वागत है, Test' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'चलिए शुरू करें' })).toBeInTheDocument();
+    });
+
+    it('asks a question with Hindi prompt and options, and still sends the same option value', async () => {
+      const user = userEvent.setup();
+      const mutate = jest.fn();
+      mockUseAnswerHealthProfileQuestion.mockReturnValue({ isPending: false, mutate });
+      mockUseHealthProfile.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: { profile: null, isComplete: false, nextQuestion: 'gender' },
+        refetch: jest.fn(),
+      });
+      await renderInLanguage(<HealthProfileOnboardingPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'हेल्थ प्रोफ़ाइल' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'आपका जेंडर क्या है?' })).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAccessibleName('सवाल 2, कुल 14 में से');
+      expect(screen.getByRole('button', { name: /पिछला/ })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'महिला' }));
+      await user.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+
+      expect(mutate).toHaveBeenCalledWith({ gender: 'FEMALE' }, expect.anything());
+    });
+
+    it('shows the completion message in Hindi', async () => {
+      mockUseHealthProfile.mockReturnValue({
+        isLoading: false,
+        isError: false,
+        data: { profile: null, isComplete: true, nextQuestion: null },
+        refetch: jest.fn(),
+      });
+      await renderInLanguage(<HealthProfileOnboardingPage />, 'hi');
+      expect(screen.getByRole('status')).toHaveTextContent('सब तैयार!');
+    });
+  });
+
+  it('renders in English by default, with English option labels', async () => {
+    const user = userEvent.setup();
+    const mutate = jest.fn();
+    mockUseAnswerHealthProfileQuestion.mockReturnValue({ isPending: false, mutate });
+    mockUseHealthProfile.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { profile: null, isComplete: false, nextQuestion: 'gender' },
+      refetch: jest.fn(),
+    });
+    render(<HealthProfileOnboardingPage />);
+
+    expect(screen.getByRole('progressbar')).toHaveAccessibleName('Question 2 of 14');
+    await user.click(screen.getByRole('button', { name: 'Female' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(mutate).toHaveBeenCalledWith({ gender: 'FEMALE' }, expect.anything());
   });
 });

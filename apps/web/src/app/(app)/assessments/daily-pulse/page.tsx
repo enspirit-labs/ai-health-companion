@@ -21,6 +21,8 @@ import {
   useStartDailyPulse,
 } from '@/lib/assessments/use-assessment';
 import { useCurrentUser } from '@/lib/auth/use-auth';
+import { useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { dailyPulseMessages, localizePulseQuestion } from '@/lib/i18n/messages/daily-pulse';
 
 /**
  * A trimmed, purpose-built version of `[type]/page.tsx`'s questionnaire
@@ -32,6 +34,8 @@ import { useCurrentUser } from '@/lib/auth/use-auth';
 export default function DailyPulsePage() {
   const router = useRouter();
   const { data: user } = useCurrentUser();
+  const { language } = useLanguage();
+  const m = useMessages(dailyPulseMessages);
 
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [notAvailable, setNotAvailable] = useState(false);
@@ -47,7 +51,13 @@ export default function DailyPulsePage() {
   const complete = useCompleteAssessment(assessmentId);
 
   const isReadyToComplete = state.data?.isReadyToComplete ?? false;
-  const header = <PageHeader title="Daily Pulse" icon={ASSESSMENT_ICONS.MENTAL_WELLNESS} backHref="/dashboard" />;
+  const header = (
+    <PageHeader
+      title={m.title}
+      icon={ASSESSMENT_ICONS.MENTAL_WELLNESS}
+      backHref="/dashboard"
+    />
+  );
 
   // Daily Pulse is reachable directly (bookmark, a future Slack reminder
   // deep link) — not only via the dashboard, which already gates on
@@ -98,13 +108,11 @@ export default function DailyPulsePage() {
     return (
       <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
         <p role="status" className="text-lg font-medium">
-          Daily Pulse isn&apos;t available yet
+          {m.notAvailableTitle}
         </p>
-        <p className="max-w-sm text-sm text-muted-foreground">
-          Check back later, or explore the assessments already available from your dashboard.
-        </p>
+        <p className="max-w-sm text-sm text-muted-foreground">{m.notAvailableBody}</p>
         <Button asChild variant="outline">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href="/dashboard">{m.backToDashboard}</Link>
         </Button>
       </main>
     );
@@ -124,8 +132,8 @@ export default function DailyPulsePage() {
         <div className="mx-auto w-full max-w-xl px-4 pt-10">{header}</div>
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-4 py-10 text-center">
           <CompletionCard
-            title="Daily streak completed! Nice work today."
-            actionLabel="Go to Dashboard"
+            title={m.completeTitle}
+            actionLabel={m.goToDashboard}
             onAction={() => router.replace('/dashboard?celebrated=true#dailypulse')}
           />
         </div>
@@ -136,7 +144,7 @@ export default function DailyPulsePage() {
   if (state.isError) {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
-        <ErrorState description="Could not load today's check-in." onRetry={() => state.refetch()} />
+        <ErrorState description={m.loadError} onRetry={() => state.refetch()} />
       </main>
     );
   }
@@ -144,14 +152,16 @@ export default function DailyPulsePage() {
   if (!state.data) {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
-        <LoadingState label="Loading…" variant="page" />
+        <LoadingState label={m.loading} variant="page" />
       </main>
     );
   }
 
   const { questions, answers } = state.data;
   const currentIndex = stepIndex ?? 0;
-  const currentQuestion = questions[currentIndex];
+  const serverQuestion = questions[currentIndex];
+  // Display copy only: option values (what gets sent back) are never translated.
+  const currentQuestion = serverQuestion ? localizePulseQuestion(serverQuestion, language) : undefined;
 
   return (
     <main id="main-content" className="flex flex-1 flex-col">

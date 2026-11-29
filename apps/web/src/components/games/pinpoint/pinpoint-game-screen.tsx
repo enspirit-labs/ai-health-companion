@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Lightbulb } from 'lucide-react';
 import {
   isPinpointGuessCorrect,
+  pinpointAnswers,
   pinpointAnswerShape,
   pinpointMatchPercent,
   type PinpointGame,
@@ -13,18 +14,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLogPulseGameCompleted } from '@/lib/dashboard/use-dashboard';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 import { GameCompletion } from '../game-completion';
 import { GameFeedback } from '../game-feedback';
 import { GameShell, useGameTimer } from '../game-shell';
 import { HintPanel } from '../hint-panel';
-
-const RULES = [
-  'All the clues belong to one common category.',
-  'Guess the category in as few clue reveals as possible.',
-  'Each wrong guess reveals the next clue, so a miss still moves you forward.',
-  'Close wording counts — you do not have to match the phrasing exactly.',
-  'Stuck? A hint reveals the shape of the answer before giving anything away.',
-];
 
 interface Attempt {
   guess: string;
@@ -51,8 +46,11 @@ export function PinpointGameScreen({
   const [outOfGuesses, setOutOfGuesses] = useState(false);
   const [hintText, setHintText] = useState<string | null>(null);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const m = useMessages(gamesMessages).pinpoint;
 
   const shape = useMemo(() => pinpointAnswerShape(game.theme), [game.theme]);
+  // The theme plus any accepted alternatives (its English and Hinglish forms for a Hindi game).
+  const answers = useMemo(() => pinpointAnswers(game), [game]);
   const finished = solved || outOfGuesses;
   const elapsedMs = useGameTimer(!finished);
   const logCompleted = useLogPulseGameCompleted();
@@ -77,14 +75,14 @@ export function PinpointGameScreen({
     const trimmed = guess.trim();
     if (!trimmed || finished) return;
 
-    if (isPinpointGuessCorrect(trimmed, game.theme)) {
+    if (isPinpointGuessCorrect(trimmed, answers)) {
       setSolved(true);
       setRevealedCount(totalClues); // reveal the full set so the connection is visible
       setGuess('');
       return;
     }
 
-    const attempt: Attempt = { guess: trimmed, matchPercent: pinpointMatchPercent(trimmed, game.theme) };
+    const attempt: Attempt = { guess: trimmed, matchPercent: pinpointMatchPercent(trimmed, answers) };
     const nextAttempts = [...attempts, attempt];
     setAttempts(nextAttempts);
     setGuess('');
@@ -113,22 +111,17 @@ export function PinpointGameScreen({
     setHintsUsed((count) => count + 1);
 
     if (hintsUsed === 0) {
-      const plural = shape.wordCount === 1 ? '' : 's';
-      setHintText(
-        `The answer is ${shape.wordCount} word${plural}, and the first one looks like ${spaced(shape.masked[0])} (each dot is a letter).`,
-      );
+      setHintText(m.shapeHint(shape.wordCount, spaced(shape.masked[0])));
       return;
     }
 
     if (revealedCount < totalClues) {
       setRevealedCount((count) => count + 1);
-      setHintText("Here's another clue, free of charge — that one didn't cost you a guess.");
+      setHintText(m.freeClue);
       return;
     }
 
-    setHintText(
-      `Every clue is showing, so here's the whole shape: ${shape.masked.map(spaced).join('   ')}`,
-    );
+    setHintText(m.wholeShape(shape.masked.map(spaced).join('   ')));
   }
 
   const cluesShown = game.clues.slice(0, revealedCount);
@@ -158,7 +151,7 @@ export function PinpointGameScreen({
               {revealed ? (
                 <span className="animate-in fade-in zoom-in-95 duration-300">{clue}</span>
               ) : (
-                <span className="text-xs uppercase tracking-wide">Clue {i + 1}</span>
+                <span className="text-xs uppercase tracking-wide">{m.clueN(i + 1)}</span>
               )}
             </div>
           );
@@ -192,26 +185,26 @@ export function PinpointGameScreen({
     return (
       <GameShell
         title="Pinpoint"
-        tagline={solved ? 'You found the connection' : 'Out of guesses'}
+        tagline={solved ? m.foundTagline : m.outOfGuesses}
         difficulty={difficulty}
         elapsedMs={elapsedMs}
         timerRunning={false}
-        rules={RULES}
+        rules={m.rules}
       >
         {board}
         {solved ? (
           <GameCompletion
-            title="You pinpointed it."
+            title={m.completeTitle}
             gameLabel="Pinpoint"
             elapsedMs={elapsedMs}
             hintsUsed={hintsUsed}
-            extraStats={[{ label: 'Guesses', value: String(attempts.length + 1) }]}
+            extraStats={[{ label: m.guesses, value: String(attempts.length + 1) }]}
           />
         ) : (
           <div className="flex w-full flex-col gap-3">
-            <GameFeedback tone="warning" message={`Today's category was "${game.theme}".`} />
+            <GameFeedback tone="warning" message={m.todaysCategory(game.theme)} />
             <Button asChild variant="outline" className="self-center">
-              <a href="/dashboard">Back to dashboard</a>
+              <a href="/dashboard">{m.backToDashboard}</a>
             </Button>
           </div>
         )}
@@ -222,15 +215,15 @@ export function PinpointGameScreen({
   return (
     <GameShell
       title="Pinpoint"
-      tagline="Guess the category from the clues"
+      tagline={m.tagline}
       difficulty={difficulty}
       elapsedMs={elapsedMs}
       timerRunning
-      rules={RULES}
+      rules={m.rules}
       actions={
         <Button variant="outline" size="sm" onClick={requestHint}>
           <Lightbulb className="size-3.5" aria-hidden="true" />
-          Hint
+          {m.hint}
         </Button>
       }
       feedback={
@@ -241,8 +234,8 @@ export function PinpointGameScreen({
               tone="warning"
               message={
                 lastAttempt.matchPercent >= 50
-                  ? `"${lastAttempt.guess}" was close (${lastAttempt.matchPercent}% match) — you're on the right track. Another clue is showing.`
-                  : `"${lastAttempt.guess}" wasn't it (${lastAttempt.matchPercent}% match). Another clue is showing.`
+                  ? m.close(lastAttempt.guess, lastAttempt.matchPercent)
+                  : m.wrong(lastAttempt.guess, lastAttempt.matchPercent)
               }
             />
           ) : null}
@@ -256,16 +249,16 @@ export function PinpointGameScreen({
           <Input
             value={guess}
             onChange={(event) => setGuess(event.target.value)}
-            placeholder="Guess the category…"
-            aria-label="Guess the category"
+            placeholder={m.placeholder}
+            aria-label={m.guessLabel}
             autoComplete="off"
           />
           <Button type="submit" disabled={!guess.trim()}>
-            Guess
+            {m.guess}
           </Button>
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          {cluesShown.length} of {totalClues} clues revealed
+          {m.cluesRevealed(cluesShown.length, totalClues)}
         </p>
       </form>
     </GameShell>

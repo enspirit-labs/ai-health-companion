@@ -48,7 +48,7 @@ export type UserGoals = z.infer<typeof UserGoalsSchema>;
 export const GOAL_RELATED_ASSESSMENTS: Record<PersonalGoal, readonly AssessmentType[]> = {
   MOVEMENT: ['SQUATS', 'POSTURE', 'WALKING', 'HAND_COORDINATION'],
   SLEEP: ['LIFESTYLE', 'EYE', 'FACE'],
-  STRESS: ['MENTAL_WELLNESS', 'VOICE', 'LIFESTYLE'],
+  STRESS: ['MENTAL_WELLNESS', 'VOICE', 'LIFESTYLE', 'VITALS'],
   HYDRATION: ['LIFESTYLE', 'SKIN', 'TONGUE'],
   SELF_CARE: ['SKIN', 'HAIR', 'TEETH', 'MENTAL_WELLNESS'],
 };

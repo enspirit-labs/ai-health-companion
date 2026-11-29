@@ -6,6 +6,8 @@ import type { QuestionnaireQuestionDto } from '@aidoctor/shared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { questionnaireMessages } from '@/lib/i18n/messages/questionnaire';
 import { cn } from '@/lib/utils';
 
 export type AnswerValue = string | number | boolean | string[];
@@ -84,6 +86,7 @@ function TextAnswer({
   isSubmitting: boolean;
   onSubmit: Props['onSubmit'];
 }) {
+  const m = useMessages(questionnaireMessages);
   const [value, setValue] = useState(initialValue);
   return (
     <form
@@ -100,7 +103,7 @@ function TextAnswer({
         className="h-12 max-w-96 text-lg"
       />
       <Button size="lg" type="submit" disabled={!value.trim() || isSubmitting}>
-        Continue
+        {m.continue}
       </Button>
     </form>
   );
@@ -115,6 +118,7 @@ function NumberAnswer({
   isSubmitting: boolean;
   onSubmit: Props['onSubmit'];
 }) {
+  const m = useMessages(questionnaireMessages);
   const [value, setValue] = useState(initialValue);
   return (
     <form
@@ -134,7 +138,7 @@ function NumberAnswer({
         className="h-12 max-w-40 text-lg"
       />
       <Button size="lg" type="submit" disabled={!value || isSubmitting}>
-        Continue
+        {m.continue}
       </Button>
     </form>
   );
@@ -149,6 +153,7 @@ function BooleanAnswer({
   isSubmitting: boolean;
   onSubmit: Props['onSubmit'];
 }) {
+  const m = useMessages(questionnaireMessages);
   return (
     <div className="flex gap-3">
       <Button
@@ -158,7 +163,7 @@ function BooleanAnswer({
         disabled={isSubmitting}
         onClick={() => onSubmit(true)}
       >
-        Yes
+        {m.yes}
       </Button>
       <Button
         size="lg"
@@ -167,7 +172,7 @@ function BooleanAnswer({
         disabled={isSubmitting}
         onClick={() => onSubmit(false)}
       >
-        No
+        {m.no}
       </Button>
     </div>
   );
@@ -184,6 +189,7 @@ function SingleChoiceAnswer({
   isSubmitting: boolean;
   onSubmit: Props['onSubmit'];
 }) {
+  const m = useMessages(questionnaireMessages);
   const [value, setValue] = useState(initialValue);
   return (
     <form
@@ -213,7 +219,7 @@ function SingleChoiceAnswer({
         })}
       </div>
       <Button size="lg" type="submit" className="w-fit" disabled={!value || isSubmitting}>
-        Continue
+        {m.continue}
       </Button>
     </form>
   );
@@ -230,6 +236,7 @@ function MultiChoiceAnswer({
   isSubmitting: boolean;
   onSubmit: Props['onSubmit'];
 }) {
+  const m = useMessages(questionnaireMessages);
   const [selected, setSelected] = useState<string[]>(initialValue);
   return (
     <form
@@ -263,7 +270,7 @@ function MultiChoiceAnswer({
         })}
       </div>
       <Button size="lg" type="submit" className="w-fit" disabled={isSubmitting}>
-        Continue
+        {m.continue}
       </Button>
     </form>
   );

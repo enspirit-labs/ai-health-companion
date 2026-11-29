@@ -1,8 +1,12 @@
+'use client';
+
 import { HeartbeatIcon } from '@/components/heartbeat-icon';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { commonMessages } from '@/lib/i18n/messages/common';
 import { cn } from '@/lib/utils';
 
 export function LoadingState({
-  label = 'Loading…',
+  label,
   variant = 'block',
   className,
 }: {
@@ -17,6 +21,7 @@ export function LoadingState({
   variant?: 'inline' | 'block' | 'page';
   className?: string;
 }) {
+  const m = useMessages(commonMessages);
   return (
     <div
       role="status"
@@ -30,7 +35,7 @@ export function LoadingState({
       )}
     >
       <HeartbeatIcon className={variant === 'page' ? 'size-14' : variant === 'block' ? 'size-8' : 'size-4'} />
-      {label}
+      {label ?? m.loading}
     </div>
   );
 }

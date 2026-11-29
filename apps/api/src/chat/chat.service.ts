@@ -1,7 +1,13 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { ESCALATION_COPY, WELLNESS_DISCLAIMER, detectRedFlag } from '@aidoctor/shared';
+import {
+  CHAT_LANGUAGE_RULE,
+  WELLNESS_DISCLAIMER,
+  containsDevanagari,
+  detectRedFlag,
+  escalationCopyFor,
+} from '@aidoctor/shared';
 import type {
   ChatMessageDto,
   ChatSessionSummaryDto,
@@ -14,6 +20,7 @@ import { findLatestWellnessSnapshot } from '../common/wellness-snapshot.util';
 import { assertOwnedResource } from '../common/owned-resource.util';
 import { toPrismaPageArgs, type PaginationParams } from '../common/pagination.util';
 import { selectMixedQuota } from '../common/mixed-quota.util';
+import { VITALS_AI_EXPLANATION_KEY } from '../assessments/vitals-summary';
 import { AI_PROVIDER, type AiChatMessage, type AiProvider } from '../ai/ai-provider.interface';
 import { composeSystemPrompt } from '../ai/compose-system-prompt';
 import { ConsentService } from '../consent/consent.service';
@@ -193,7 +200,8 @@ export class ChatService {
     // messages, then reversed back to chronological order for the AI.
     const priorMessages = recentMessagesDesc.reverse();
 
-    const systemPrompt = composeSystemPrompt(promptTemplate?.systemPrompt ?? DEFAULT_CHAT_SYSTEM_PROMPT);
+    // The language rule is code-owned and always last, so a template edit can't drop it.
+    const systemPrompt = `${composeSystemPrompt(promptTemplate?.systemPrompt ?? DEFAULT_CHAT_SYSTEM_PROMPT)}\n\n${CHAT_LANGUAGE_RULE}`;
     const conversation: AiChatMessage[] = [
       ...priorMessages.map(
         (m): AiChatMessage => ({ role: m.role === 'ASSISTANT' ? 'assistant' : 'user', content: m.content }),
@@ -203,7 +211,13 @@ export class ChatService {
 
     let reply: string;
     try {
-      ({ reply } = await this.aiProvider.chat({ systemPrompt, messages: conversation, context }));
+      ({ reply } = await this.aiProvider.chat({
+        systemPrompt,
+        messages: conversation,
+        context,
+        // A blocked reply falls back in the user's own script.
+        language: containsDevanagari(content) ? 'hi' : 'en',
+      }));
     } catch (error) {
       // Logs the error type only: provider errors can echo request text.
       this.logger.error(`chat provider failed for user ${userId}: ${error instanceof Error ? error.name : 'unknown'}`);
@@ -255,7 +269,8 @@ export class ChatService {
     match: RedFlagMatch,
     source: EscalationSource,
   ): Promise<SendChatMessageResponse> {
-    const copy = ESCALATION_COPY[match.kind];
+    // Fixed copy in the user's script: Hindi when they wrote in Devanagari.
+    const copy = escalationCopyFor(match.kind, content);
     let userMessage: { id: string; role: string; content: string; createdAt: Date };
     let assistantMessage: { id: string; role: string; content: string; createdAt: Date };
     try {
@@ -345,7 +360,17 @@ export class ChatService {
     const [latestSnapshot, fullAssessments, pulseAssessments] = await Promise.all([
       findLatestWellnessSnapshot(this.prisma, userId),
       this.prisma.assessment.findMany({
-        where: { userId, status: 'COMPLETED', mode: 'FULL' },
+        where: {
+          userId,
+          status: 'COMPLETED',
+          mode: 'FULL',
+          // A Vitals Scan reaches the coach only if the user explicitly agreed
+          // to share it with the AI; declined or unrecorded stays out.
+          NOT: {
+            type: 'VITALS',
+            answers: { none: { questionKey: VITALS_AI_EXPLANATION_KEY, answer: { equals: true } } },
+          },
+        },
         orderBy: { completedAt: 'desc' },
         take: CHAT_CONTEXT_TOTAL_QUOTA,
         include: { score: true },

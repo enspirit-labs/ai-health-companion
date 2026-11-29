@@ -3,16 +3,9 @@
 import { useEffect, useState } from 'react';
 
 import { HeartbeatIcon } from '@/components/heartbeat-icon';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { questionnaireMessages } from '@/lib/i18n/messages/questionnaire';
 import { cn } from '@/lib/utils';
-
-const LOADING_MESSAGES = [
-  'Reviewing what you captured…',
-  'Running AI health reasoning…',
-  'Weighing your risk factors…',
-  'Cross-checking against wellness norms…',
-  'Drafting your recommendations…',
-  'Almost ready…',
-];
 
 const MESSAGE_INTERVAL_MS = 2200;
 
@@ -26,14 +19,16 @@ const MESSAGE_INTERVAL_MS = 2200;
  * progress rather than a frozen screen.
  */
 export function AiProcessingLoader({ className }: { className?: string }) {
+  const m = useMessages(questionnaireMessages);
+  const loadingMessages = m.processingMessages;
   const [messageIndex, setMessageIndex] = useState(0);
 
   useEffect(() => {
     const id = setInterval(() => {
-      setMessageIndex((i) => (i + 1) % LOADING_MESSAGES.length);
+      setMessageIndex((i) => (i + 1) % loadingMessages.length);
     }, MESSAGE_INTERVAL_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [loadingMessages.length]);
 
   return (
     <div
@@ -43,9 +38,9 @@ export function AiProcessingLoader({ className }: { className?: string }) {
     >
       <HeartbeatIcon className="size-20 drop-shadow-lg" />
       <p key={messageIndex} className="animate-in fade-in text-sm text-muted-foreground duration-500">
-        {LOADING_MESSAGES[messageIndex]}
+        {loadingMessages[messageIndex % loadingMessages.length]}
       </p>
-      <span className="sr-only">Fetching your health results from AI. This can take a few seconds.</span>
+      <span className="sr-only">{m.processingScreenReader}</span>
     </div>
   );
 }

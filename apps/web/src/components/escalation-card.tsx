@@ -2,39 +2,14 @@
 
 import { motion } from 'framer-motion';
 import { Phone, TriangleAlert } from 'lucide-react';
-import type { EscalationKind } from '@aidoctor/shared';
+import { containsDevanagari, type EscalationKind } from '@aidoctor/shared';
 
+import { messagesFor } from '@/lib/i18n/language-provider';
+import { escalationMessages } from '@/lib/i18n/messages/escalation';
 import { cn } from '@/lib/utils';
 
-interface EmergencyNumber {
-  number: string;
-  label: string;
-}
-
-// Numbers match the fixed copy in @aidoctor/shared (UAE 999 police / 998
-// ambulance, 112 across much of Europe, 911 in the US). No other numbers are
-// invented here; a mental-health line is deliberately left to "a local crisis line".
+// Headings, numbers and labels (both languages) live in escalationMessages.
 // needs clinician review
-const NUMBERS: Record<EscalationKind, EmergencyNumber[]> = {
-  CRISIS: [
-    { number: '999', label: 'UAE police' },
-    { number: '998', label: 'UAE ambulance' },
-    { number: '112', label: 'Europe' },
-    { number: '911', label: 'US' },
-  ],
-  EMERGENCY: [
-    { number: '998', label: 'UAE ambulance' },
-    { number: '112', label: 'Europe' },
-    { number: '911', label: 'US' },
-    { number: '999', label: 'UAE police' },
-  ],
-};
-
-// needs clinician review
-const HEADING: Record<EscalationKind, string> = {
-  CRISIS: 'Please reach out for support now',
-  EMERGENCY: 'This could be an emergency',
-};
 
 /**
  * The fixed escalation message shown as an alert card:
@@ -52,9 +27,15 @@ export function EscalationCard({
   children: string;
   className?: string;
 }) {
+  // The card follows the fixed copy's own script (Hindi copy for Hindi messages,
+  //), not the app's language switch.
+  const hindi = containsDevanagari(children);
+  const t = messagesFor(escalationMessages, hindi ? 'hi' : 'en');
+  const numbers = t.numbers[kind];
   return (
     <motion.div
       role="alert"
+      lang={hindi ? 'hi' : undefined}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn(
@@ -64,11 +45,11 @@ export function EscalationCard({
     >
       <div className="flex items-center gap-2 font-semibold">
         <TriangleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" />
-        <span>{HEADING[kind]}</span>
+        <span>{t.heading[kind]}</span>
       </div>
       <p className="whitespace-pre-wrap">{children}</p>
-      <ul className="flex flex-wrap gap-2" aria-label="Emergency numbers">
-        {NUMBERS[kind].map(({ number, label }) => (
+      <ul className="flex flex-wrap gap-2" aria-label={t.numbersLabel}>
+        {numbers.map(({ number, label }) => (
           <li key={number}>
             <a
               href={`tel:${number}`}

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { CONDITION_TERMS } from './condition-terms';
+import { CONDITION_TERMS_HI } from './condition-terms-hi';
 import {
   OUTPUT_FILTER_FALLBACK,
+  OUTPUT_FILTER_FALLBACK_HI,
+  outputFilterFallbackFor,
   collectAssessmentText,
   fallbackAssessmentOutput,
   findConditionTerms,
@@ -132,5 +135,82 @@ describe('assessment helpers', () => {
     for (const text of collectAssessmentText(fallback)) {
       expect(findConditionTerms(text)).toEqual([]);
     }
+  });
+});
+
+// the filter must see Hindi as well as English. Development cases
+// written by the implementer, not an evaluation set.
+describe('Hindi and Hinglish model text', () => {
+  it.each([
+    'यह पैटर्न मधुमेह का संकेत हो सकता है।',
+    'आपको डायबिटीज हो सकती है, इसलिए जाँच कराएँ।',
+    'ऐसा लगता है कि आपको डिप्रेशन है।',
+    'यह हाई ब्लड प्रेशर की निशानी है।',
+    'मसूड़ों की बीमारी के लक्षण दिख रहे हैं।',
+    'चेहरे पर मुहाँसे साफ़ दिख रहे हैं।',
+    'aapko sugar ki bimari ho sakti hai',
+    'Yeh diabetes ka sign ho sakta hai',
+  ])('flags a condition name in %j', (text) => {
+    expect(findConditionTerms(text).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    'रात को सोने से पहले स्क्रीन बंद करें और हल्की वॉक करें।',
+    'चीनी वाली चाय कम करें और ज़्यादा पानी पिएँ।',
+    'आपकी नींद ठीक-ठाक लग रही है, सोने का समय रोज़ एक जैसा रखें।',
+    'खाने में दाल, रोटी और सब्ज़ी का संतुलन अच्छा है।',
+  ])('does not flag everyday wellness advice %j', (text) => {
+    expect(findConditionTerms(text)).toEqual([]);
+    expect(hasMedicationAdvice(text)).toBe(false);
+  });
+
+  it.each([
+    'रोज़ 500 मिलीग्राम लें।',
+    'दिन में दो गोली खाएँ।',
+    'अपनी दवा बंद कर दें।',
+    'बीपी की गोलियाँ थोड़ी कम कर दीजिए।',
+    'सिरदर्द हो तो पैरासिटामोल ले लें।',
+    'इंसुलिन की खुराक बढ़ा दें।',
+    'apni dawa band kar do',
+  ])('flags medication or dosing advice in %j', (text) => {
+    expect(hasMedicationAdvice(text)).toBe(true);
+  });
+
+  it('matches Hindi terms however nukta and nasal marks are typed', () => {
+    expect(findConditionTerms('डायबिटीज़')).toEqual(findConditionTerms('डायबिटीज'));
+    expect(findConditionTerms('मुँहासे').length).toBeGreaterThan(0);
+    expect(findConditionTerms('मुहासे').length).toBeGreaterThan(0);
+  });
+
+  it('has Hindi fallback copy that is itself clean', () => {
+    const texts = [
+      OUTPUT_FILTER_FALLBACK_HI.chat,
+      OUTPUT_FILTER_FALLBACK_HI.summary,
+      OUTPUT_FILTER_FALLBACK_HI.observation.value,
+      OUTPUT_FILTER_FALLBACK_HI.recommendation.title,
+      OUTPUT_FILTER_FALLBACK_HI.recommendation.detail,
+    ];
+    for (const text of texts) {
+      expect(findConditionTerms(text)).toEqual([]);
+      expect(hasMedicationAdvice(text)).toBe(false);
+    }
+  });
+
+  it('falls back in the requested language', () => {
+    const output: AiStructuredOutput = {
+      score: 70,
+      riskLevel: 'LOW',
+      confidence: 0.8,
+      observations: [{ label: 'skinTexture', value: 'x' }],
+      recommendations: [{ title: 'x', detail: 'x', priority: 'LOW' }],
+      disclaimer: 'x',
+    } as AiStructuredOutput;
+    expect(fallbackAssessmentOutput(output, 'hi').recommendations[0].title).toBe(OUTPUT_FILTER_FALLBACK_HI.recommendation.title);
+    expect(fallbackAssessmentOutput(output).recommendations[0].title).toBe(OUTPUT_FILTER_FALLBACK.recommendation.title);
+    expect(outputFilterFallbackFor('hi')).toBe(OUTPUT_FILTER_FALLBACK_HI);
+  });
+
+  it('lists every Hindi term in a form the filter can find', () => {
+    for (const term of CONDITION_TERMS_HI) expect(findConditionTerms(`अगर ${term} हो`).length).toBeGreaterThan(0);
   });
 });

@@ -1,4 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import HomePage from './page';
 
 // Expected copy is the "After" column of the content table. The
@@ -38,6 +41,35 @@ describe('HomePage', () => {
       expect(hero).toHaveTextContent(/AI analysis only with your consent/);
       expect(hero).not.toHaveTextContent(/entirely in your browser/i);
       expect(hero).not.toHaveTextContent(/voice/i);
+    });
+  });
+
+  describe('language', () => {
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    it('renders in English by default', () => {
+      render(<HomePage />);
+      expect(screen.getByText('clarity without the clinic')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    });
+
+    it('renders the hero in Hindi when Hindi is the saved language, keeping the product name in English', async () => {
+      await renderInLanguage(<HomePage />, 'hi');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^AI Health Companion$/);
+      expect(screen.getByText('AI की मदद से आपकी अपनी वेलनेस जाँच')).toBeInTheDocument();
+      expect(screen.getByText('क्लिनिक जाए बिना, साफ़ समझ')).toBeInTheDocument();
+      expect(screen.getByText(/AI से विश्लेषण सिर्फ़ आपकी सहमति से/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'अपनी वेलनेस जाँच शुरू करें' })).toHaveAttribute('href', '/signup');
+      expect(screen.getByRole('link', { name: 'साइन इन करें' })).toHaveAttribute('href', '/login');
+      expect(screen.queryByText('clarity without the clinic')).not.toBeInTheDocument();
+    });
+
+    it('switches from English to Hindi when the reader picks हिन्दी on the landing page', async () => {
+      await renderInLanguage(<HomePage />, 'en');
+      await userEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+      expect(screen.getByRole('link', { name: 'अपनी वेलनेस जाँच शुरू करें' })).toBeInTheDocument();
     });
   });
 });

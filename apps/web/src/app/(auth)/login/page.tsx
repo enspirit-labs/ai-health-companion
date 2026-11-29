@@ -15,12 +15,16 @@ import { FormField } from '@/components/form-field';
 import { Input } from '@/components/ui/input';
 import { ClientApiError } from '@/lib/api/client-fetch';
 import { useLogin } from '@/lib/auth/use-auth';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { authMessages } from '@/lib/i18n/messages/auth';
 import { hardNavigate, safeRedirectPath } from '@/lib/navigation';
 
 function LoginForm() {
   const searchParams = useSearchParams();
   const login = useLogin();
   const [showPassword, setShowPassword] = useState(false);
+  const t = useMessages(authMessages);
+  const fieldError = (message: string | undefined) => (message ? (t.validation[message] ?? message) : undefined);
   const {
     register,
     setValue,
@@ -55,12 +59,12 @@ function LoginForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Welcome back</CardTitle>
-        <CardDescription>Sign in to continue your wellness journey.</CardDescription>
+        <CardTitle>{t.login.title}</CardTitle>
+        <CardDescription>{t.login.description}</CardDescription>
       </CardHeader>
       <CardContent className="pb-6">
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <FormField label="Email" htmlFor="email" error={errors.email?.message}>
+          <FormField label={t.email} htmlFor="email" error={fieldError(errors.email?.message)}>
             <Input
               id="email"
               type="email"
@@ -69,7 +73,7 @@ function LoginForm() {
             />
           </FormField>
 
-          <FormField label="Password" htmlFor="password" error={errors.password?.message}>
+          <FormField label={t.login.password} htmlFor="password" error={fieldError(errors.password?.message)}>
             <div className="relative">
               <Input
                 id="password"
@@ -86,8 +90,8 @@ function LoginForm() {
               />
               <button
                 type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t.hidePassword : t.showPassword}
+                title={showPassword ? t.hidePassword : t.showPassword}
                 className="absolute inset-y-0 right-0 flex cursor-pointer items-center pr-3 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setShowPassword((prev) => !prev)}
               >
@@ -98,21 +102,21 @@ function LoginForm() {
 
           <div className="flex justify-end">
             <Link href="/forgot-password" className="text-sm text-primary underline-offset-4 hover:underline">
-              Forgot password?
+              {t.login.forgotPassword}
             </Link>
           </div>
 
           {errors.root ? <Alert variant="error">{errors.root.message}</Alert> : null}
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
+            {isSubmitting ? t.login.submitting : t.login.submit}
           </Button>
         </form>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Don&apos;t have an account?{' '}
+          {t.login.noAccount}{' '}
           <Link href="/signup" className="text-primary underline-offset-4 hover:underline">
-            Create one
+            {t.login.createOne}
           </Link>
         </p>
       </CardContent>

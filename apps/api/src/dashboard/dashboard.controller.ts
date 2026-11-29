@@ -6,6 +6,8 @@ import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.d
 import { parsePositiveInt } from '../common/pagination.util';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { DashboardService } from './dashboard.service';
+import type { OutputLanguage } from '@aidoctor/shared';
+import { RequestOutputLanguage } from '../common/output-language.decorator';
 
 @ApiTags('dashboard')
 @ApiBearerAuth()
@@ -42,8 +44,8 @@ export class DashboardController {
   }
 
   @Get('assessments/recommended')
-  getRecommendedAssessment(@CurrentUser() user: RequestUser) {
-    return this.dashboardService.getRecommendedAssessment(user.id);
+  getRecommendedAssessment(@CurrentUser() user: RequestUser, @RequestOutputLanguage() language: OutputLanguage) {
+    return this.dashboardService.getRecommendedAssessment(user.id, language);
   }
 
   @Post('pulse-game/completed')

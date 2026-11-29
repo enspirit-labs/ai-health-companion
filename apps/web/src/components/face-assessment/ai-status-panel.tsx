@@ -59,7 +59,7 @@ export function AiStatusPanel({ items, headline, subtext, complete }: Props) {
               >
                 <Icon className="size-4" aria-hidden="true" />
               </span>
-              <span className="text-[10px] font-medium tracking-wide text-white/50 uppercase">{item.label}</span>
+              <span className="text-[12px] font-medium tracking-wide text-white/50 uppercase">{item.label}</span>
             </div>
           );
         })}

@@ -41,13 +41,14 @@ export class FeatureFlagsService {
   }
 
   async getAll(): Promise<FeatureFlags> {
-    const [dailyPulse, slackReminders, assessmentVoice, assessmentTongue] = await Promise.all([
+    const [dailyPulse, slackReminders, assessmentVoice, assessmentTongue, assessmentVitals] = await Promise.all([
       this.isEnabled('daily_pulse'),
       this.isEnabled('slack_reminders'),
       this.isEnabled(ASSESSMENT_TYPE_FEATURE_FLAGS.VOICE.key),
       this.isEnabled(ASSESSMENT_TYPE_FEATURE_FLAGS.TONGUE.key),
+      this.isEnabled(ASSESSMENT_TYPE_FEATURE_FLAGS.VITALS.key),
     ]);
-    return { dailyPulse, slackReminders, assessmentVoice, assessmentTongue };
+    return { dailyPulse, slackReminders, assessmentVoice, assessmentTongue, assessmentVitals };
   }
 
   /** False only for an assessment type gated by a flag that isn't enabled —

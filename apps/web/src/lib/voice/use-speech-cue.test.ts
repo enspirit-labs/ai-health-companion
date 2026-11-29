@@ -1,6 +1,9 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, type RenderHookResult } from '@testing-library/react';
 
-import { useSpeechCue } from './use-speech-cue';
+import { LANGUAGE_STORAGE_KEY, type Language } from '@/lib/i18n/language';
+import { LanguageProvider } from '@/lib/i18n/language-provider';
+import { clearSavedLanguage } from '@/lib/i18n/test-utils';
+import { useSpeechCue, type SpeechCueController } from './use-speech-cue';
 
 /**
  * Covers the guarantee the camera flows rely on when unmounting: after stop(),
@@ -113,5 +116,66 @@ describe('useSpeechCue enable()', () => {
     act(() => result.current.enable());
     act(() => result.current.enable());
     expect(spokenTexts().filter((t) => t === 'Voice guidance on')).toHaveLength(3);
+  });
+});
+
+describe('useSpeechCue language', () => {
+  /** Renders the hook inside the real LanguageProvider with `language` saved, as a returning user. */
+  async function renderInLanguage(language: Language): Promise<RenderHookResult<SpeechCueController, unknown>> {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    let rendered!: RenderHookResult<SpeechCueController, unknown>;
+    await act(async () => {
+      rendered = renderHook(() => useSpeechCue(), { wrapper: LanguageProvider });
+    });
+    return rendered;
+  }
+
+  /** The most recent utterance passed to speak. */
+  const lastUtterance = () => synth.speak.mock.calls[synth.speak.mock.calls.length - 1][0];
+
+  afterEach(() => {
+    clearSavedLanguage();
+  });
+
+  it('speaks in a Hindi voice, with a Hindi primer, when the display language is Hindi', async () => {
+    synth.getVoices.mockReturnValue([
+      { name: 'Samantha', lang: 'en-US' },
+      { name: 'Lekha', lang: 'hi-IN' },
+    ]);
+    const { result } = await renderInLanguage('hi');
+
+    act(() => result.current.enable());
+    expect(spokenTexts()).toContain('आवाज़ से गाइडेंस चालू है');
+
+    act(() => result.current.sayNow('चलिए, शुरू करें'));
+    expect(lastUtterance().lang).toBe('hi-IN');
+    expect(lastUtterance().voice).toEqual({ name: 'Lekha', lang: 'hi-IN' });
+  });
+
+  it('asks the browser for its default Hindi voice rather than reading Hindi in an English one', async () => {
+    synth.getVoices.mockReturnValue([{ name: 'Samantha', lang: 'en-US' }]);
+    const { result } = await renderInLanguage('hi');
+
+    act(() => result.current.enable());
+    act(() => result.current.sayNow('चलिए, शुरू करें'));
+
+    expect(lastUtterance().voice).toBeNull();
+    expect(lastUtterance().lang).toBe('hi-IN');
+  });
+
+  it('keeps preferring a clear female voice in English', async () => {
+    synth.getVoices.mockReturnValue([
+      { name: 'Daniel', lang: 'en-GB' },
+      { name: 'Lekha', lang: 'hi-IN' },
+      { name: 'Samantha', lang: 'en-US' },
+    ]);
+    const { result } = await renderInLanguage('en');
+
+    act(() => result.current.enable());
+    act(() => result.current.sayNow('one'));
+
+    expect(spokenTexts()).toContain('Voice guidance on');
+    expect(lastUtterance().voice).toEqual({ name: 'Samantha', lang: 'en-US' });
+    expect(lastUtterance().lang).toBe('en-US');
   });
 });

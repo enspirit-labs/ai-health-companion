@@ -6,6 +6,7 @@ import type {
   AssessmentResult,
   AssessmentState,
   AssessmentType,
+  CompleteAssessmentInput,
   RecordTestResultInput,
 } from '@aidoctor/shared';
 
@@ -112,9 +113,12 @@ export function useUploadAssessmentMedia(assessmentId: string | null) {
 export function useCompleteAssessment(assessmentId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
+    // Only Vitals sends a body ({ aiExplanation },); every other
+    // assessment completes with no body, exactly as before.
+    mutationFn: (input: CompleteAssessmentInput | void) =>
       clientFetch<AssessmentResult>(`/api/proxy/assessments/${assessmentId}/complete`, {
         method: 'POST',
+        ...(input ? { body: JSON.stringify(input) } : {}),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });

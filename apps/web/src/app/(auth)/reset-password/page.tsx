@@ -15,6 +15,8 @@ import { FormField } from '@/components/form-field';
 import { Input } from '@/components/ui/input';
 import { ClientApiError } from '@/lib/api/client-fetch';
 import { useResetPassword } from '@/lib/auth/use-auth';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { authMessages } from '@/lib/i18n/messages/auth';
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -22,6 +24,8 @@ function ResetPasswordForm() {
   const resetPassword = useResetPassword();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const t = useMessages(authMessages);
+  const fieldError = (message: string | undefined) => (message ? (t.validation[message] ?? message) : undefined);
   const {
     register,
     setValue,
@@ -56,15 +60,15 @@ function ResetPasswordForm() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Reset your password</CardTitle>
-        <CardDescription>Choose a new password for your account.</CardDescription>
+        <CardTitle>{t.resetPassword.title}</CardTitle>
+        <CardDescription>{t.resetPassword.description}</CardDescription>
       </CardHeader>
       <CardContent className="pb-6">
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
           <input type="hidden" {...register('email')} />
           <input type="hidden" {...register('token')} />
 
-          <FormField label="New password" htmlFor="password" error={errors.password?.message}>
+          <FormField label={t.resetPassword.newPassword} htmlFor="password" error={fieldError(errors.password?.message)}>
             <div className="relative">
               <Input
                 id="password"
@@ -80,8 +84,8 @@ function ResetPasswordForm() {
               />
               <button
                 type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t.hidePassword : t.showPassword}
+                title={showPassword ? t.hidePassword : t.showPassword}
                 className="absolute inset-y-0 right-0 flex cursor-pointer items-center pr-3 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setShowPassword((prev) => !prev)}
               >
@@ -91,9 +95,9 @@ function ResetPasswordForm() {
           </FormField>
 
           <FormField
-            label="Confirm new password"
+            label={t.resetPassword.confirmNewPassword}
             htmlFor="confirmPassword"
-            error={errors.confirmPassword?.message}
+            error={fieldError(errors.confirmPassword?.message)}
           >
             <div className="relative">
               <Input
@@ -110,8 +114,8 @@ function ResetPasswordForm() {
               />
               <button
                 type="button"
-                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                title={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                aria-label={showConfirmPassword ? t.resetPassword.hideConfirmPassword : t.resetPassword.showConfirmPassword}
+                title={showConfirmPassword ? t.resetPassword.hideConfirmPassword : t.resetPassword.showConfirmPassword}
                 className="absolute inset-y-0 right-0 flex cursor-pointer items-center pr-3 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
               >
@@ -123,13 +127,13 @@ function ResetPasswordForm() {
           {errors.root ? <Alert variant="error">{errors.root.message}</Alert> : null}
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Resetting…' : 'Reset password'}
+            {isSubmitting ? t.resetPassword.submitting : t.resetPassword.submit}
           </Button>
         </form>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
           <Link href="/login" className="text-primary underline-offset-4 hover:underline">
-            Back to sign in
+            {t.backToSignIn}
           </Link>
         </p>
       </CardContent>

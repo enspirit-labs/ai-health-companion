@@ -6,6 +6,8 @@ import type { AssessmentType } from '@aidoctor/shared';
 import { PageHeader } from '@/components/page-header';
 import { AssessmentModuleSection } from '@/components/assessments/assessment-module-section';
 import { useUpcomingAssessments } from '@/lib/dashboard/use-dashboard';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
 
 /**
  * Doubles as the post-onboarding picker (see onboarding/health-profile/page.tsx's
@@ -18,6 +20,7 @@ import { useUpcomingAssessments } from '@/lib/dashboard/use-dashboard';
  * https://enspirit.atlassian.net/wiki/spaces/ALPHA/pages/1840382012.
  */
 export default function AssessmentsHubPage() {
+  const t = useMessages(assessmentsMessages).hub;
   const upcoming = useUpcomingAssessments();
   const upcomingTypes = new Set(upcoming.data ?? []);
 
@@ -27,10 +30,7 @@ export default function AssessmentsHubPage() {
 
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
-      <PageHeader
-        title="Assessments"
-        description="Start a new assessment, or retake one you've already completed."
-      />
+      <PageHeader title={t.title} description={t.description} />
 
       <div className="flex flex-col gap-10">
         {ASSESSMENT_MODULES.map((module) => (

@@ -84,7 +84,7 @@ describe('Admin (e2e)', () => {
   it('returns system-wide stats', async () => {
     const res = await asAdmin('get', '/api/admin/stats').expect(200);
     expect(res.body.totalUsers).toBeGreaterThanOrEqual(2);
-    expect(res.body.assessmentsByType).toHaveLength(14);
+    expect(res.body.assessmentsByType).toHaveLength(15);
   });
 
   it('lets an admin deactivate a different user', async () => {

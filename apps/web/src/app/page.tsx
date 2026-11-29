@@ -1,11 +1,18 @@
+'use client';
+
 import Link from 'next/link';
 import { HeartPulse } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { LanguageSwitch } from '@/components/language-switch';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { landingMessages } from '@/lib/i18n/messages/landing';
 
 export default function HomePage() {
+  const t = useMessages(landingMessages);
   return (
     <main id="main-content" className="relative flex flex-1 flex-col">
+      <LanguageSwitch className="absolute top-4 right-4 z-10" />
       <div className="grid flex-1 grid-cols-1 content-center items-center gap-12 px-4 py-16 xl:grid-cols-2 xl:gap-8 xl:px-16 xl:py-0">
         <div className="flex items-center justify-center">
           <div className="relative flex items-center justify-center">
@@ -41,7 +48,7 @@ export default function HomePage() {
         <div className="flex flex-col items-center gap-8 text-center xl:items-start xl:text-left">
           <div className="flex items-center gap-2 rounded-full border bg-card px-4 py-1.5 text-sm text-muted-foreground">
             <HeartPulse className="size-4 text-primary" />
-            Personal wellness assessment, powered by AI
+            {t.badge}
           </div>
 
           <div className="max-w-xl space-y-3">
@@ -50,20 +57,19 @@ export default function HomePage() {
               <span className="text-gradient-enspirit font-serif-accent italic">Companion</span>
             </h1>
             <p className="font-serif-accent text-lg text-muted-foreground italic">
-              clarity without the clinic
+              {t.tagline}
             </p>
             <p className="text-lg text-muted-foreground">
-              Guided wellness assessments for your face, eyes, skin, teeth, mobility, mind, and
-              lifestyle. Tracking runs on your device; AI analysis only with your consent.
+              {t.description}
             </p>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row">
             <Button asChild size="lg">
-              <Link href="/signup">Start your wellness assessment</Link>
+              <Link href="/signup">{t.start}</Link>
             </Button>
             <Button asChild size="lg" variant="outline">
-              <Link href="/login">Sign in</Link>
+              <Link href="/login">{t.signIn}</Link>
             </Button>
           </div>
 

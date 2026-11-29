@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 import { useBodyScrollLock } from '@/lib/use-body-scroll-lock';
 import { useCompactViewport } from '@/lib/use-compact-viewport';
 
@@ -79,6 +81,7 @@ export function CameraStage({
 }: CameraStageProps) {
   const router = useRouter();
   const isCompact = useCompactViewport();
+  const t = useMessages(cameraAssessmentMessages).common;
 
   // Only lock scrolling while the stage is actually the full-screen overlay.
   useBodyScrollLock(isCompact);
@@ -144,7 +147,7 @@ export function CameraStage({
         <button
           type="button"
           onClick={handleExit}
-          aria-label="Close camera"
+          aria-label={t.closeCamera}
           className={cn(
             'absolute left-3 z-40 flex size-11 cursor-pointer items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-colors hover:bg-black/70 cam-inline:hidden',
             'top-[max(0.75rem,env(safe-area-inset-top))]',

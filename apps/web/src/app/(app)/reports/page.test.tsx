@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { useReports } from '@/lib/reports/use-reports';
 import ReportsPage from './page';
@@ -93,5 +94,33 @@ describe('ReportsPage', () => {
     await user.click(screen.getByRole('option', { name: 'Eye Assessment' }));
 
     expect(screen.getByText('Showing 1 of 2')).toBeInTheDocument();
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('renders the heading, filter, status and dates in Hindi', async () => {
+      const user = userEvent.setup();
+      mockUseReports.mockReturnValue({ isLoading: false, isError: false, data: [FACE_REPORT, EYE_REPORT], refetch: jest.fn() });
+      await renderInLanguage(<ReportsPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'रिपोर्ट' })).toBeInTheDocument();
+      expect(screen.getAllByText('तैयार')).toHaveLength(2);
+      // Known report titles are shown in Hindi; dates are formatted in hi-IN.
+      expect(screen.getByRole('link', { name: /चेहरे की जाँच रिपोर्ट/ })).toHaveTextContent('1 जन॰ 2026, 12:00 am');
+
+      await user.click(screen.getByRole('combobox', { name: 'जाँच के हिसाब से छाँटें' }));
+      expect(screen.getByRole('option', { name: 'सारी जाँचें' })).toBeInTheDocument();
+      await user.click(screen.getByRole('option', { name: 'आँखों की जाँच' }));
+
+      expect(screen.getByText('2 में से 1 दिखाए जा रहे हैं')).toBeInTheDocument();
+      expect(screen.queryByText('Reports')).toBeNull();
+    });
+
+    it('shows the empty state in Hindi', async () => {
+      mockUseReports.mockReturnValue({ isLoading: false, isError: false, data: [], refetch: jest.fn() });
+      await renderInLanguage(<ReportsPage />, 'hi');
+      expect(screen.getByText(/अभी कोई रिपोर्ट नहीं है/)).toBeInTheDocument();
+    });
   });
 });

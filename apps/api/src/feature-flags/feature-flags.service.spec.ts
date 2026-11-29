@@ -82,13 +82,26 @@ describe('FeatureFlagsService', () => {
         slackReminders: false,
         assessmentVoice: false,
         assessmentTongue: true,
+        assessmentVitals: false,
       });
     });
 
     it('reports the assessment flags as off when their rows are missing', async () => {
       prisma.featureFlag.findUnique.mockResolvedValue(null);
 
-      expect(await service.getAll()).toMatchObject({ assessmentVoice: false, assessmentTongue: false });
+      expect(await service.getAll()).toMatchObject({
+        assessmentVoice: false,
+        assessmentTongue: false,
+        assessmentVitals: false,
+      });
+    });
+
+    it('reports Vitals on only when its own flag row is enabled', async () => {
+      prisma.featureFlag.findUnique.mockImplementation(({ where: { key } }: { where: { key: string } }) =>
+        Promise.resolve({ key, enabled: key === 'assessment_vitals' }),
+      );
+
+      expect(await service.getAll()).toMatchObject({ assessmentVitals: true, assessmentVoice: false });
     });
   });
 

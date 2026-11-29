@@ -74,6 +74,7 @@ export const FeatureFlagsSchema = z.object({
   /** Assessment kill-switches — see ASSESSMENT_TYPE_FEATURE_FLAGS. */
   assessmentVoice: z.boolean(),
   assessmentTongue: z.boolean(),
+  assessmentVitals: z.boolean(),
 });
 export type FeatureFlags = z.infer<typeof FeatureFlagsSchema>;
 

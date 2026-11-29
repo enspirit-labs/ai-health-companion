@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { FileText } from 'lucide-react';
 import type { RecentReportItem } from '@aidoctor/shared';
@@ -5,12 +7,14 @@ import type { RecentReportItem } from '@aidoctor/shared';
 import { Badge } from '@/components/ui/badge';
 import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
 import { getReportAssessmentType } from '@/lib/reports/report-assessment-type';
+import { useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { localizeReportTitle, reportsMessages } from '@/lib/i18n/messages/reports';
 import { cn } from '@/lib/utils';
 
-const REPORT_STATUS_CONFIG: Record<RecentReportItem['status'], { variant: 'good' | 'critical' | 'outline'; label: string }> = {
-  READY: { variant: 'good', label: 'Ready' },
-  FAILED: { variant: 'critical', label: 'Failed' },
-  GENERATING: { variant: 'outline', label: 'Generating' },
+const REPORT_STATUS_VARIANT: Record<RecentReportItem['status'], 'good' | 'critical' | 'outline'> = {
+  READY: 'good',
+  FAILED: 'critical',
+  GENERATING: 'outline',
 };
 
 type ReportListItemData = Pick<RecentReportItem, 'id' | 'title' | 'status' | 'createdAt'>;
@@ -23,13 +27,16 @@ export function ReportListItem({
   /** Dashboard widget shows date-only; the full reports page shows date + time. */
   dateStyle?: 'date' | 'datetime';
 }) {
-  const { variant, label } = REPORT_STATUS_CONFIG[report.status];
+  const t = useMessages(reportsMessages).item;
+  const { language } = useLanguage();
+  const variant = REPORT_STATUS_VARIANT[report.status];
+  const label = t.status[report.status];
   const formattedDate =
     dateStyle === 'datetime'
       ? // Dropped to hour:minute — `toLocaleString()`'s default precision (down to
         // the second) was needlessly precise for a report list.
-        new Date(report.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-      : new Date(report.createdAt).toLocaleDateString();
+        t.formatDateTime(report.createdAt)
+      : t.formatDate(report.createdAt);
 
   // GENERATING/FAILED rows aren't navigable — mark them inert for sighted
   // users via muted text so they don't look identical to a clickable READY
@@ -48,7 +55,7 @@ export function ReportListItem({
         <Icon className="size-4" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className={cn('truncate text-sm font-medium', isInert && 'text-muted-foreground')}>{report.title}</p>
+        <p className={cn('truncate text-sm font-medium', isInert && 'text-muted-foreground')}>{localizeReportTitle(report.title, language)}</p>
         <p className="text-xs text-muted-foreground">{formattedDate}</p>
       </div>
       <Badge variant={variant}>{label}</Badge>

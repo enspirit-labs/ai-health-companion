@@ -13,7 +13,7 @@ import { RegionChecklist } from '@/components/region-checklist';
 import { CaptureGateTracker } from '@/lib/cv/capture-gate';
 import { drawSkeleton, resetSkeletonSmoothing } from '@/lib/cv/draw-pose-overlay';
 import { evaluateLightingQuality, sampleLightingImageData, type LightingCheckReason } from '@/lib/cv/lighting-quality';
-import { classifyOccupancy, CROWDED_HINT } from '@/lib/cv/occupancy';
+import { classifyOccupancy } from '@/lib/cv/occupancy';
 import { getPoseConnections, getPoseLandmarker, type PoseConnection } from '@/lib/cv/pose-loader';
 import { classifyPoseVisibility, POSE_LM, type Landmark, type PoseCaptureOrientation } from '@/lib/cv/pose-visibility';
 import {
@@ -21,11 +21,12 @@ import {
   evaluatePostureSideFraming,
   TORSO_HEIGHT_MAX_RATIO,
   TORSO_HEIGHT_MIN_RATIO,
-  type PostureRejectReason,
   type PostureSideRejectReason,
 } from '@/lib/cv/posture-framing';
 import { cameraErrorMessage, requestCameraStream, type MediaAccessError } from '@/lib/media/user-media';
 import { INITIAL_VOICE_GUIDANCE_STATE, speak, speakGuidance, stopSpeaking, type VoiceGuidanceState } from '@/lib/media/voice-guidance';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 /** Which of Posture's 3 capture steps this instance is for — 'front'
  * (default) is today's existing single-photo behavior, unchanged.
@@ -86,10 +87,8 @@ const DEBUG_POSTURE_SIDE_LOGGING = true;
 // (occupancy.ts's PERSON_CONFIDENCE_THRESHOLD/SECONDARY_SIZE_RATIO — proven
 // via squats-test.tsx, not new numbers). Flip back to false once confirmed good.
 const DEBUG_OCCUPANCY_LOGGING = true;
-// Spoken (and shown) once every required region has held confirmed long
-// enough that auto-capture is about to fire — matches the on-screen copy
-// below so what's said and what's shown never disagree.
-const READY_MESSAGE = 'Great — hold steady, you can capture now';
+// The spoken (and shown) ready message is common.readyToCapture in the
+// message file (lib/i18n/messages/camera-assessments.ts).
 const JUST_CAPTURED_DURATION_MS = 2500;
 // Visible 3-2-1 countdown once every check passes, rather than capturing the
 // instant the gate's own hold timer clears — same mechanism and duration as
@@ -98,47 +97,36 @@ const JUST_CAPTURED_DURATION_MS = 2500;
 // PoseLandmarker rather than FaceLandmarker, not a shared file.
 const CAPTURE_COUNTDOWN_SECONDS = 3;
 
-const REJECT_MESSAGES: Record<Exclude<PostureRejectReason, null>, string> = {
-  back: 'Your back is facing the camera. Please turn around to face the camera.',
-  side: 'You appear to be sideways. Please face the camera directly.',
-  eyes: 'Make sure both your eyes are visible.',
-  ears: 'Turn to face the camera so both ears are equally visible.',
-  shouldersHips: 'Step back so your shoulders and hips are both visible.',
-  tilt: 'Stand up straight and level your shoulders.',
-  distanceTooFar: 'Step closer so your body fills more of the frame.',
-  distanceTooClose: 'Step back so your whole body is visible.',
-};
+type PostureText = (typeof cameraAssessmentMessages)['en']['posture'];
 
-// Shared with the side-step messages below so 'back' reads identically
-// however the user manages to turn all the way around.
-const BACK_VIEW_MESSAGE = 'We can no longer see your face. Please turn back slightly so your side profile is visible.';
+// Copy for each front-view reason is posture.reject, and for lighting
+// posture.lighting, in the message file.
 
 /** Message for each of the new side-view reject reasons — a function (not a
- * static Record, unlike REJECT_MESSAGES above) since the copy needs to name
- * the actual requested side, not a generic "sideways". */
-function sideRejectMessage(reason: Exclude<PostureSideRejectReason, null>, expectedSide: 'left' | 'right'): string {
+ * static lookup, unlike posture.reject) since the copy needs to name the
+ * actual requested side, not a generic "sideways". 'back' shares
+ * posture.backView so it reads identically however the user manages to turn
+ * all the way around. */
+function sideRejectMessage(
+  reason: Exclude<PostureSideRejectReason, null>,
+  expectedSide: 'left' | 'right',
+  text: PostureText,
+): string {
   switch (reason) {
     case 'back':
-      return BACK_VIEW_MESSAGE;
+      return text.backView;
     case 'notTurned':
-      return `Turn your body to show your ${expectedSide} side to the camera.`;
+      return text.notTurned(expectedSide);
     case 'wrongSide':
-      return `That's your ${expectedSide === 'left' ? 'right' : 'left'} side — please turn the other way to show your ${expectedSide} side instead.`;
+      return text.wrongSide(expectedSide);
     case 'nearSideHidden':
-      return `Step back so your ${expectedSide} shoulder and hip are both clearly visible.`;
+      return text.nearSideHidden(expectedSide);
     case 'distanceTooFar':
-      return 'Step closer so your body fills more of the frame.';
+      return text.reject.distanceTooFar;
     case 'distanceTooClose':
-      return 'Step back so your whole body is visible.';
+      return text.reject.distanceTooClose;
   }
 }
-
-const LIGHTING_MESSAGES: Record<Exclude<LightingCheckReason, null>, string> = {
-  too_dark: "It's too dark. Please move to a brighter area.",
-  too_bright: 'Lighting is too bright/washed out. Please reduce direct light or move away from strong backlight.',
-  uneven: 'Lighting is uneven. Please face a light source directly or reduce shadows from one side.',
-  backlit: "You're backlit — try facing a window or light source instead of having it behind you.",
-};
 
 export function PostureCapture({ isSubmitting, onCapture, promptText, orientation = 'front' }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -168,6 +156,12 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
   // `performance.now()` timebase as every other timestamp in the inference
   // loop — null while not counting down. See CAPTURE_COUNTDOWN_SECONDS.
   const captureCountdownStartRef = useRef<number | null>(null);
+  const messages = useMessages(cameraAssessmentMessages);
+  const t = messages.common;
+  const m = messages.posture;
+  // The inference loop and capture callback read the current language's
+  // strings through this ref, so switching language never restarts the loop.
+  const messagesRef = useRef(messages);
 
   const [cameraError, setCameraError] = useState<MediaAccessError | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
@@ -184,6 +178,10 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
   const [justCaptured, setJustCaptured] = useState(false);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
     gateRef.current = new CaptureGateTracker(requiredRegions);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requiredRegions.join(',')]);
@@ -191,7 +189,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
   useEffect(() => {
     let cancelled = false;
 
-    speakGuidance(voiceStateRef, 'Please allow camera access.', performance.now());
+    speakGuidance(voiceStateRef, messagesRef.current.common.allowCamera, performance.now());
     requestCameraStream()
       .then((stream) => {
         if (cancelled) {
@@ -220,7 +218,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
 
   useEffect(() => {
     if (cameraReady && poseReady && !capturedBlob) {
-      speakGuidance(voiceStateRef, promptText ?? 'Please face the camera and stand upright.', performance.now());
+      speakGuidance(voiceStateRef, promptText ?? messagesRef.current.posture.standUpright, performance.now());
     }
   }, [cameraReady, poseReady, capturedBlob, promptText]);
 
@@ -287,7 +285,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
         setPreviewUrl(URL.createObjectURL(blob));
         streamRef.current?.getTracks().forEach((t) => t.stop());
 
-        speak('Image captured successfully. Analyzing your posture…');
+        speak(messagesRef.current.posture.captured);
         setJustCaptured(true);
         if (justCapturedTimeoutRef.current) clearTimeout(justCapturedTimeoutRef.current);
         justCapturedTimeoutRef.current = setTimeout(() => setJustCaptured(false), JUST_CAPTURED_DURATION_MS);
@@ -452,9 +450,9 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
             const lightingReason =
               lightingRef.current.reason === 'backlit' && !gate.confirmed.lightingBacklit ? null : lightingRef.current.reason;
             const message = !lightingRef.current.ok && lightingReason
-              ? LIGHTING_MESSAGES[lightingReason]
+              ? messagesRef.current.posture.lighting[lightingReason]
               : framing.rejectReason
-                ? REJECT_MESSAGES[framing.rejectReason]
+                ? messagesRef.current.posture.reject[framing.rejectReason]
                 : null;
             rejectMessageText = gate.isReadyToCapture ? null : message;
 
@@ -546,9 +544,9 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
             const lightingReason =
               lightingRef.current.reason === 'backlit' && !gate.confirmed.lightingBacklit ? null : lightingRef.current.reason;
             const message = !lightingRef.current.ok && lightingReason
-              ? LIGHTING_MESSAGES[lightingReason]
+              ? messagesRef.current.posture.lighting[lightingReason]
               : sideFraming.rejectReason
-                ? sideRejectMessage(sideFraming.rejectReason, orientation)
+                ? sideRejectMessage(sideFraming.rejectReason, orientation, messagesRef.current.posture)
                 : null;
             rejectMessageText = gate.isReadyToCapture ? null : message;
 
@@ -568,10 +566,10 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
           // once a second person is in frame, so "you're not alone in shot"
           // is the only honest message — regardless of what the front/side
           // branch above happened to compute as its own rejectReason.
-          if (crowded) rejectMessageText = CROWDED_HINT;
+          if (crowded) rejectMessageText = messagesRef.current.posture.crowded;
 
           setRejectMessage(rejectMessageText);
-          const spokenMessage = readyToCapture ? READY_MESSAGE : rejectMessageText;
+          const spokenMessage = readyToCapture ? messagesRef.current.common.readyToCapture : rejectMessageText;
           if (spokenMessage) speakGuidance(voiceStateRef, spokenMessage, now);
 
           // Visible 3-2-1 countdown instead of an instant capture — same
@@ -645,17 +643,17 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
         status={
           justCaptured ? (
             <p className="flex items-center gap-1.5 text-sm text-status-good">
-              <CheckCircle2 className="size-4" /> Image captured successfully. Analyzing your posture…
+              <CheckCircle2 className="size-4" /> {m.captured}
             </p>
           ) : null
         }
         controls={
           <div className="flex gap-2">
             <Button variant="outline" disabled={isSubmitting} onClick={handleRetake}>
-              <RotateCcw className="size-4" /> Retake
+              <RotateCcw className="size-4" /> {t.retake}
             </Button>
             <Button disabled={isSubmitting} onClick={() => onCapture(capturedBlob)}>
-              {isSubmitting ? 'Uploading…' : 'Use this photo'}
+              {isSubmitting ? t.uploading : t.usePhoto}
             </Button>
           </div>
         }
@@ -664,7 +662,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
             shot was framed with — the underlying captured blob keeps its
             true (non-mirrored) orientation. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={previewUrl} alt="Captured photo" className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
+        <img src={previewUrl} alt={t.capturedPhoto} className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
         {justCaptured ? <CaptureSuccessBurst /> : null}
       </CameraStage>
     );
@@ -673,12 +671,9 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
   // Pill labels differ by orientation — the underlying checklist state shape
   // ({head, torso, arms, legs}) stays the same either way (see the setChecklist
   // calls above), only what each pill means and is called changes.
-  const headLabel = orientation === 'front' ? 'Head' : 'Turn';
-  const torsoLabel = orientation === 'front' ? 'Torso' : 'Position';
-  const defaultBodyMessage =
-    orientation === 'front'
-      ? 'Step back so your head, torso, arms, and legs are all visible'
-      : `Turn to show your ${orientation} side, with your whole body visible`;
+  const headLabel = orientation === 'front' ? m.head : m.turn;
+  const torsoLabel = orientation === 'front' ? m.torso : m.position;
+  const defaultBodyMessage = orientation === 'front' ? m.defaultFront : m.defaultSide(orientation);
 
   return (
     <CameraStage
@@ -698,8 +693,8 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
               items={[
                 { key: 'head', label: headLabel, confirmed: checklist.head },
                 { key: 'torso', label: torsoLabel, confirmed: checklist.torso },
-                { key: 'arms', label: 'Arms', confirmed: checklist.arms },
-                { key: 'legs', label: 'Legs', confirmed: checklist.legs },
+                { key: 'arms', label: m.arms, confirmed: checklist.arms },
+                { key: 'legs', label: m.legs, confirmed: checklist.legs },
               ]}
             />
           </div>
@@ -707,11 +702,11 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
           {!rejectMessage ? (
             <p className="text-center text-sm text-muted-foreground cam-full:text-white/85">
               {!cameraReady
-                ? 'Starting camera…'
+                ? t.startingCamera
                 : !poseReady
-                  ? 'Loading pose tracking…'
+                  ? m.loadingPose
                   : isReadyToCapture
-                    ? READY_MESSAGE
+                    ? t.readyToCapture
                     : defaultBodyMessage}
             </p>
           ) : null}
@@ -719,7 +714,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
       }
       controls={
         <Button disabled={!isReadyToCapture} onClick={handleCapture}>
-          <Camera className="size-4" /> Capture photo
+          <Camera className="size-4" /> {t.capturePhoto}
         </Button>
       }
     >
@@ -732,7 +727,7 @@ export function PostureCapture({ isSubmitting, onCapture, promptText, orientatio
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={t.livePreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
       <canvas ref={overlayRef} className={cn(CAMERA_OVERLAY_CLASS, 'scale-x-[-1]')} />

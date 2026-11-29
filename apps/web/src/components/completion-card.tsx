@@ -4,6 +4,8 @@ import { CheckCircle2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { questionnaireMessages } from '@/lib/i18n/messages/questionnaire';
 
 /**
  * Shown when a step (photo/recording captured, all questions answered, a
@@ -25,6 +27,7 @@ export function CompletionCard({
   isActionPending?: boolean;
   isActionDisabled?: boolean;
 }) {
+  const m = useMessages(questionnaireMessages);
   return (
     <Card role="status" className="stripe-top w-full max-w-lg overflow-hidden">
       <CardContent className="flex flex-col items-center gap-6 px-6 py-8 text-center sm:px-10">
@@ -34,7 +37,7 @@ export function CompletionCard({
         <p className="text-xl font-medium">{title}</p>
         {onAction ? (
           <Button size="lg" disabled={isActionDisabled || isActionPending} onClick={onAction}>
-            {isActionPending ? 'Analyzing…' : actionLabel}
+            {isActionPending ? m.analyzing : actionLabel}
           </Button>
         ) : null}
       </CardContent>

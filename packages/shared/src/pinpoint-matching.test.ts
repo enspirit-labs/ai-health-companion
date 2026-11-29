@@ -4,8 +4,7 @@ import {
   isPinpointGuessCorrect,
   pinpointAnswerShape,
   pinpointMatchPercent,
-  scorePinpointGuess,
-} from './pinpoint-matching';
+  scorePinpointGuess, pinpointAnswers } from './pinpoint-matching';
 
 const CATEGORY = 'Words that come before price';
 
@@ -124,5 +123,32 @@ describe('pinpointAnswerShape', () => {
     const shape = pinpointAnswerShape("Words that come before 'fall'");
     expect(shape.initials).toEqual(['W', 'T', 'C', 'B', 'F']);
     expect(shape.masked[4]).toBe('F···');
+  });
+});
+
+// Hindi games and guesses.
+describe('Pinpoint in Hindi', () => {
+  const game = { theme: 'रसोई में मिलने वाले मसाले', acceptedAnswers: ['Spices found in the kitchen', 'rasoi ke masale'] };
+
+  it('accepts the Hindi theme typed with or without nasal marks', () => {
+    expect(isPinpointGuessCorrect('रसोई में मिलने वाले मसाले', pinpointAnswers(game))).toBe(true);
+    expect(isPinpointGuessCorrect('रसोई मे मिलने वाले मसाले', pinpointAnswers(game))).toBe(true);
+  });
+
+  it('accepts a close Hindi paraphrase', () => {
+    expect(isPinpointGuessCorrect('रसोई के मसाले', pinpointAnswers(game))).toBe(true);
+  });
+
+  it('accepts the English and Hinglish alternatives', () => {
+    expect(isPinpointGuessCorrect('kitchen spices', pinpointAnswers(game))).toBe(true);
+    expect(isPinpointGuessCorrect('rasoi ke masale', pinpointAnswers(game))).toBe(true);
+  });
+
+  it('still rejects a wrong guess', () => {
+    expect(isPinpointGuessCorrect('फलों के नाम', pinpointAnswers(game))).toBe(false);
+  });
+
+  it('works for older games with no alternatives', () => {
+    expect(pinpointAnswers({ theme: 'Words before price' })).toEqual(['Words before price']);
   });
 });

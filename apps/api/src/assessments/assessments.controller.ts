@@ -35,6 +35,8 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { CurrentUser, type RequestUser } from '../auth/decorators/current-user.decorator';
 import { FeatureFlagsService } from '../feature-flags/feature-flags.service';
 import { AssessmentsService } from './assessments.service';
+import { CompleteAssessmentSchema, type CompleteAssessmentInput, type OutputLanguage } from '@aidoctor/shared';
+import { RequestOutputLanguage } from '../common/output-language.decorator';
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
@@ -123,8 +125,15 @@ export class AssessmentsController {
   @AiThrottle('complete')
   @HttpCode(HttpStatus.OK)
   @Post(':id/complete')
-  complete(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    return this.assessmentsService.complete(user.id, id);
+  complete(
+    @CurrentUser() user: RequestUser,
+    @Param('id') id: string,
+    @RequestOutputLanguage() language: OutputLanguage,
+    // Optional: only Vitals reads it, and a request with no body
+    // behaves exactly as before.
+    @Body(new ZodValidationPipe(CompleteAssessmentSchema.optional())) body: CompleteAssessmentInput | undefined,
+  ) {
+    return this.assessmentsService.complete(user.id, id, language, body ?? {});
   }
 
   @HttpCode(HttpStatus.NO_CONTENT)

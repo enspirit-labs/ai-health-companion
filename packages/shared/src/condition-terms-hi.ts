@@ -1,0 +1,93 @@
+/**
+ * Hindi (Devanagari) and Hinglish condition names the app must never put in
+ * model-written text, the counterpart of `condition-terms.ts`.
+ * Used by the runtime output filter (`output-filter.ts`) and by
+ * `scripts/claims-lint.mjs`, which reads the quoted entries below straight
+ * from this file.
+ *
+ * Plain strings, one per line, no other quoted text in the array. Spelling
+ * variants matter in Hindi: nukta (़) and chandrabindu/anusvara (ँ ं) are
+ * dropped before matching, so "डायबिटीज़" and "डायबिटीज" are the same entry.
+ * Biased towards recall, as in English. Words with an everyday meaning are left
+ * out ("शुगर" alone is sugar, "थायराइड" alone is the gland); their disease
+ * phrases are listed instead. Hinglish entries cover the common romanised
+ * phrases that the English list does not already catch.
+ */
+export const CONDITION_TERMS_HI = [
+  'मधुमेह',
+  'डायबिटीज़',
+  'प्री-डायबिटीज़',
+  'प्रीडायबिटीज़',
+  'शुगर की बीमारी',
+  'कैंसर',
+  'त्वचा का कैंसर',
+  'मेलानोमा',
+  'अवसाद',
+  'डिप्रेशन',
+  'एनीमिया',
+  'खून की कमी',
+  'आयरन की कमी',
+  'गठिया',
+  'अर्थराइटिस',
+  'उच्च रक्तचाप',
+  'हाई ब्लड प्रेशर',
+  'हाई बीपी',
+  'हाइपरटेंशन',
+  'निम्न रक्तचाप',
+  'लो ब्लड प्रेशर',
+  'हाइपोटेंशन',
+  'थायराइड की बीमारी',
+  'हाइपोथायरायडिज़्म',
+  'हाइपरथायरायडिज़्म',
+  'अस्थमा',
+  'दमा',
+  'सीओपीडी',
+  'एक्ज़िमा',
+  'एक्जिमा',
+  'डर्मेटाइटिस',
+  'सोरायसिस',
+  'रोज़ेशिया',
+  'मुँहासे',
+  'मुहाँसे',
+  'एक्ने',
+  'कैविटी',
+  'दाँतों में कीड़ा',
+  'दाँतों की सड़न',
+  'मसूड़ों की बीमारी',
+  'पायरिया',
+  'जिंजिवाइटिस',
+  'पेरियोडोंटाइटिस',
+  'एलोपेसिया',
+  'स्कोलियोसिस',
+  'काइफ़ोसिस',
+  'कुबड़ापन',
+  'ऑस्टियोपोरोसिस',
+  'बाइपोलर',
+  'एंग्ज़ायटी डिसऑर्डर',
+  'चिंता विकार',
+  'पैनिक डिसऑर्डर',
+  'पीटीएसडी',
+  'एडीएचडी',
+  'ओसीडी',
+  'स्किज़ोफ़्रेनिया',
+  'सिज़ोफ़्रेनिया',
+  'डिमेंशिया',
+  'मनोभ्रंश',
+  'अल्ज़ाइमर',
+  'पार्किंसन',
+  'स्लीप एपनिया',
+  'अनिद्रा रोग',
+  'एरिथमिया',
+  'अतालता',
+  'हृदय रोग',
+  'दिल की बीमारी',
+  'हार्ट फ़ेल',
+  'हार्ट फ़ेलियर',
+  'हार्ट अटैक',
+  'दिल का दौरा',
+  'sugar ki bimari',
+  'bp ki bimari',
+  'dil ki bimari',
+  'khoon ki kami',
+  'thyroid ki bimari',
+] as const;

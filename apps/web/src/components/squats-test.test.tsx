@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import { requestCameraStream } from '@/lib/media/user-media';
 import { SquatsTest } from './squats-test';
 
@@ -87,6 +88,31 @@ describe('SquatsTest', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /start again/i }));
       expect(screen.getByRole('heading', { name: /before you start/i })).toBeInTheDocument();
+    });
+  });
+
+  describe('in Hindi', () => {
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    it('gives the safety prompt in Hindi before anything starts', async () => {
+      await renderInLanguage(<SquatsTest isSubmitting={false} onComplete={jest.fn()} />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'शुरू करने से पहले' })).toBeInTheDocument();
+      expect(screen.getByText(/30 सेकंड तक स्क्वैट/)).toBeInTheDocument();
+      expect(screen.getByText(/दर्द, चक्कर या सीने में तकलीफ़/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'शुरू करें' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'यह टेस्ट छोड़ें' })).toBeInTheDocument();
+    });
+
+    it('keeps the Stop button and live guidance in Hindi during the test', async () => {
+      await renderInLanguage(<SquatsTest isSubmitting={false} onComplete={jest.fn()} />, 'hi');
+
+      fireEvent.click(screen.getByRole('button', { name: 'शुरू करें' }));
+
+      expect(screen.getByRole('button', { name: 'रोकें' })).toBeEnabled();
+      expect(screen.getByText('कैमरा शुरू हो रहा है…')).toBeInTheDocument();
     });
   });
 });

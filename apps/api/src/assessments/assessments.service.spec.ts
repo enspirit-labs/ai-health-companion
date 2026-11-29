@@ -1423,8 +1423,32 @@ describe('AssessmentsService', () => {
 
         await service.complete('user-1', 'a1');
 
-        expect(reportsService.generateForAssessment).toHaveBeenCalledWith('user-1', 'a1');
+        expect(reportsService.generateForAssessment).toHaveBeenCalledWith('user-1', 'a1', 'en');
         expect(reportsService.maybeGenerateWeeklyPulseRollup).not.toHaveBeenCalled();
+      });
+
+      it('passes the request language to the AI and the report', async () => {
+        prisma.assessment.findUnique.mockResolvedValue({ id: 'a1', userId: 'user-1', status: 'IN_PROGRESS', type: 'LIFESTYLE', mode: 'FULL' });
+        prisma.questionnaireDefinition.findFirst.mockResolvedValue(LIFESTYLE_DEFINITION);
+        prisma.aiPromptTemplate.findFirst.mockResolvedValue(null);
+        prisma.questionnaireAnswer.findMany.mockResolvedValue([
+          { questionKey: 'exerciseDays', answer: 3 },
+          { questionKey: 'waterGlasses', answer: 6 },
+        ]);
+        prisma.wellnessSnapshot.findFirst.mockResolvedValue(null);
+        aiProvider.reason.mockResolvedValue({
+          score: 82,
+          observations: [],
+          recommendations: [],
+          riskLevel: 'LOW',
+          confidence: 88,
+          disclaimer: 'सिर्फ़ वेलनेस जानकारी।',
+        });
+
+        await service.complete('user-1', 'a1', 'hi');
+
+        expect(aiProvider.reason).toHaveBeenCalledWith(expect.objectContaining({ language: 'hi' }));
+        expect(reportsService.generateForAssessment).toHaveBeenCalledWith('user-1', 'a1', 'hi');
       });
 
       it('still requires all 6 questions to complete a FULL Mental Wellness assessment', async () => {

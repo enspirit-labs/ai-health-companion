@@ -8,12 +8,24 @@ const ALL_OFF: FeatureFlags = {
   slackReminders: false,
   assessmentVoice: false,
   assessmentTongue: false,
+  assessmentVitals: false,
 };
 
 describe('assessmentTypeFeatureFlagKey', () => {
   it('maps Voice and Tongue to their FeatureFlag keys', () => {
     expect(assessmentTypeFeatureFlagKey('VOICE')).toBe('assessment_voice');
     expect(assessmentTypeFeatureFlagKey('TONGUE')).toBe('assessment_tongue');
+  });
+
+  it('maps Vitals to its own FeatureFlag key', () => {
+    expect(assessmentTypeFeatureFlagKey('VITALS')).toBe('assessment_vitals');
+  });
+
+  it('keeps Vitals off until flags load, and on only with its own flag', () => {
+    expect(isAssessmentTypeFlaggedOff('VITALS', undefined)).toBe(true);
+    expect(isAssessmentTypeFlaggedOff('VITALS', { ...ALL_OFF, assessmentVoice: true, assessmentTongue: true })).toBe(true);
+    expect(isAssessmentTypeFlaggedOff('VITALS', { ...ALL_OFF, assessmentVitals: true })).toBe(false);
+    expect(isAssessmentTypeFlaggedOff('VOICE', { ...ALL_OFF, assessmentVitals: true })).toBe(true);
   });
 
   it('returns null for an ungated type', () => {

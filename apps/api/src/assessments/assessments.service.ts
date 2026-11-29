@@ -9,13 +9,18 @@ import {
 import {
   ASSESSMENT_INPUT_MODE_MAP,
   ASSESSMENT_TYPE_TO_DIMENSION,
+  buildVitalsOutput,
   CHAT_SYSTEM_GUARDRAIL,
+  classifyVitals,
   computeWellnessSummary,
   DAILY_PULSE_QUESTION_KEYS,
+  EXCLUDED_FROM_OVERALL_SCORE,
   WELLNESS_DISCLAIMER,
   filterObservationsByAllowlist,
   needsSupportCardFor,
   supportsDailyPulse,
+  VITALS_RESULT_KEY,
+  VitalsResultSchema,
 } from '@aidoctor/shared';
 import type {
   AnswerAssessmentQuestionInput,
@@ -24,7 +29,10 @@ import type {
   AssessmentResult,
   AssessmentState,
   AssessmentType,
+  AiStructuredOutput,
+  CompleteAssessmentInput,
   RecordTestResultInput,
+  VitalsResult,
 } from '@aidoctor/shared';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -43,7 +51,14 @@ import { findLatestScoresByType } from '../common/wellness-snapshot.util';
 import { assertOwnedResource } from '../common/owned-resource.util';
 import { isSameDayInZone } from '../common/date.util';
 import { summarizeHandCoordinationResult } from './hand-coordination-summary';
+import {
+  VITALS_AI_EXPLANATION_KEY,
+  VITALS_REPORT_SUMMARY,
+  VITALS_SYSTEM_PROMPT,
+  summarizeVitalsResult,
+} from './vitals-summary';
 import { DIMENSION_TO_SNAPSHOT_COLUMN, type WellnessDimensionField } from './assessment-dimension-map';
+import type { OutputLanguage } from '@aidoctor/shared';
 
 const DEFAULT_SYSTEM_PROMPT = `${CHAT_SYSTEM_GUARDRAIL}\n\nYou are scoring a wellness assessment. Given the structured input, produce a score (0-100), a short list of observations, actionable recommendations, an overall risk level, and your confidence. ${WELLNESS_DISCLAIMER}`;
 
@@ -64,7 +79,7 @@ const IMPLEMENTED_VIDEO_ASSESSMENTS: AssessmentType[] = ['WALKING'];
  * media at all — the client runs a self-contained task (a tapping test, a
  * memory game) and submits its result via recordTestResult, same mechanism
  * Eye Assessment uses for its sub-tests. */
-const IMPLEMENTED_INTERACTIVE_ASSESSMENTS: AssessmentType[] = ['HAND_COORDINATION', 'MEMORY', 'SQUATS'];
+const IMPLEMENTED_INTERACTIVE_ASSESSMENTS: AssessmentType[] = ['HAND_COORDINATION', 'MEMORY', 'SQUATS', 'VITALS'];
 
 const MIME_TO_IMAGE_TYPE: Record<string, AiReasoningImage['mediaType']> = {
   'image/jpeg': 'image/jpeg',
@@ -293,6 +308,15 @@ export class AssessmentsService {
     if (ASSESSMENT_INPUT_MODE_MAP[assessment.type] === 'QUESTIONNAIRE') {
       throw new BadRequestException('Use the questionnaire answer endpoint for this assessment.');
     }
+    // Vitals: the controller's RecordTestResultSchema is shared by
+    // every interactive test and accepts any object, so the strict vitals
+    // schema is enforced here. Anything beyond derived numbers (a waveform,
+    // beat timings, an identifier, an experimental estimate) is refused.
+    if (assessment.type === 'VITALS') {
+      if (input.key !== VITALS_RESULT_KEY || !VitalsResultSchema.safeParse(input.value).success) {
+        throw new BadRequestException('This Vitals Scan result is not in the expected format.');
+      }
+    }
 
     await this.prisma.questionnaireAnswer.upsert({
       where: { assessmentId_questionKey: { assessmentId, questionKey: input.key } },
@@ -320,17 +344,29 @@ export class AssessmentsService {
    * Idempotent: a repeat call while the first is still running gets the same
    * result, and a call after completion gets the saved result.
    */
-  async complete(userId: string, assessmentId: string): Promise<AssessmentResult> {
+  async complete(
+    userId: string,
+    assessmentId: string,
+    language: OutputLanguage = 'en',
+    options: CompleteAssessmentInput = {},
+  ): Promise<AssessmentResult> {
     const key = `${userId}:${assessmentId}`;
     const inFlight = this.inFlightCompletions.get(key);
     if (inFlight) return inFlight;
 
-    const run = this.runComplete(userId, assessmentId).finally(() => this.inFlightCompletions.delete(key));
+    const run = this.runComplete(userId, assessmentId, language, options).finally(() =>
+      this.inFlightCompletions.delete(key),
+    );
     this.inFlightCompletions.set(key, run);
     return run;
   }
 
-  private async runComplete(userId: string, assessmentId: string): Promise<AssessmentResult> {
+  private async runComplete(
+    userId: string,
+    assessmentId: string,
+    language: OutputLanguage,
+    options: CompleteAssessmentInput = {},
+  ): Promise<AssessmentResult> {
     const assessment = await this.findOwnedAssessment(userId, assessmentId);
     // A retry after the first response was lost (proxy timeout, dropped
     // connection) gets the saved result instead of a dead-end 400.
@@ -344,6 +380,12 @@ export class AssessmentsService {
 
     const mode: AssessmentMode = assessment.mode ?? 'FULL';
     await this.requireMediaConsent(userId, ASSESSMENT_INPUT_MODE_MAP[assessment.type]);
+
+    // Vitals saves its rule-based result first and only then, if the user
+    // agreed, asks the AI for an explanation ( architecture review).
+    if (assessment.type === 'VITALS') {
+      return this.completeVitals(userId, assessment.id, language, options.aiExplanation === true);
+    }
 
     // PULSE completions bypass the AI pipeline entirely — no Anthropic call,
     // no Score/Recommendation rows, no report. Marking the row COMPLETED is
@@ -382,8 +424,8 @@ export class AssessmentsService {
     // provider errors can echo request text.
     const runAnalysis = () =>
       inputMode === 'QUESTIONNAIRE'
-        ? this.reasonFromQuestionnaire(assessment.id, assessment.type, systemPrompt, mode)
-        : this.reasonFromMedia(assessment.id, systemPrompt);
+        ? this.reasonFromQuestionnaire(assessment.id, assessment.type, systemPrompt, mode, language)
+        : this.reasonFromMedia(assessment.id, systemPrompt, language);
     let output: Awaited<ReturnType<typeof runAnalysis>>;
     try {
       output = await runAnalysis();
@@ -433,7 +475,7 @@ export class AssessmentsService {
     }
 
     await this.updateWellnessSnapshot(userId, assessment.type, output.score);
-    const reportId = await this.reportsService.generateForAssessment(userId, assessmentId);
+    const reportId = await this.reportsService.generateForAssessment(userId, assessmentId, language);
     const supportCard = await this.shouldShowSupportCard(assessment.id, assessment.type);
 
     return {
@@ -443,6 +485,137 @@ export class AssessmentsService {
       completedAt: completedAt.toISOString(),
       ...(reportId ? { reportId } : {}),
       ...(supportCard ? { supportCard: true } : {}),
+    };
+  }
+
+  /**
+   * Vitals Scan completion. The rule-based result is built from
+   * the fixed thresholds and saved first, so the scan is in history whatever
+   * happens next. Only if the user agreed is the AI asked for an explanation,
+   * which can add recommendations but never changes the saved risk level,
+   * score or observations. A declined scan reaches the AI nowhere: no
+   * explanation, a fixed report summary, and (see ChatService.buildContext)
+   * no coach chat context.
+   */
+  private async completeVitals(
+    userId: string,
+    assessmentId: string,
+    language: OutputLanguage,
+    aiExplanation: boolean,
+  ): Promise<AssessmentResult> {
+    // Same contract as the FULL path: refuse before doing any work, so the
+    // client can ask for AI consent and retry.
+    if (aiExplanation) await this.consent.requireConsent(userId, 'AI_PROCESSING');
+
+    const row = await this.prisma.questionnaireAnswer.findUnique({
+      where: { assessmentId_questionKey: { assessmentId, questionKey: VITALS_RESULT_KEY } },
+    });
+    const parsed = VitalsResultSchema.safeParse(row?.answer);
+    if (!parsed.success) {
+      throw new BadRequestException('Finish the scan before completing this Vitals Scan.');
+    }
+    const result: VitalsResult = parsed.data;
+    const classification = classifyVitals(result.vitals);
+    const deterministic = buildVitalsOutput(result, language);
+    const completedAt = new Date();
+
+    try {
+      await this.prisma.$transaction([
+        this.prisma.assessment.update({
+          where: { id: assessmentId },
+          data: { status: 'COMPLETED', completedAt },
+        }),
+        this.prisma.score.create({
+          data: {
+            assessmentId,
+            value: deterministic.score,
+            riskLevel: deterministic.riskLevel,
+            confidence: deterministic.confidence,
+            observations: deterministic.observations,
+            disclaimer: deterministic.disclaimer,
+            recommendations: { create: deterministic.recommendations.map((r) => ({ ...r })) },
+          },
+        }),
+      ]);
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        const saved = await this.findSavedResult(assessmentId, 'VITALS');
+        if (saved) return saved;
+      }
+      throw error;
+    }
+
+    await this.prisma.questionnaireAnswer.upsert({
+      where: { assessmentId_questionKey: { assessmentId, questionKey: VITALS_AI_EXPLANATION_KEY } },
+      update: { answer: aiExplanation },
+      create: {
+        assessmentId,
+        questionKey: VITALS_AI_EXPLANATION_KEY,
+        question: VITALS_AI_EXPLANATION_KEY,
+        answer: aiExplanation,
+        order: 1,
+      },
+    });
+
+    let output: AiStructuredOutput = deterministic;
+    let path: 'deterministic' | 'with_ai' | 'ai_failed' = 'deterministic';
+    if (aiExplanation) {
+      try {
+        const template = await this.prisma.aiPromptTemplate.findFirst({
+          where: { assessmentType: 'VITALS', isActive: true },
+        });
+        const explanation = await this.aiProvider.reason({
+          systemPrompt: composeSystemPrompt(template?.systemPrompt ?? VITALS_SYSTEM_PROMPT),
+          input: summarizeVitalsResult(result, classification),
+          language,
+        });
+        const existingTitles = new Set(deterministic.recommendations.map((r) => r.title));
+        const extra = explanation.recommendations.filter((r) => !existingTitles.has(r.title)).slice(0, 3);
+        if (extra.length > 0) {
+          // Adds recommendations only: value, riskLevel and observations stay as the rules set them.
+          await this.prisma.score.update({
+            where: { assessmentId },
+            data: { recommendations: { create: extra.map((r) => ({ title: r.title, detail: r.detail, priority: r.priority })) } },
+          });
+        }
+        output = { ...deterministic, recommendations: [...deterministic.recommendations, ...extra] };
+        path = 'with_ai';
+      } catch (error) {
+        this.logger.error(
+          `vitals explanation failed for user ${userId}: ${error instanceof Error ? error.name : 'unknown'}`,
+        );
+        path = 'ai_failed';
+      }
+    }
+    // Categories only, never the values: lets on-call tell a quiet AI outage
+    // from normal declines, and gives the validation work a usable-scan rate.
+    const v = result.vitals;
+    const shown = [
+      v.heartRateBpm && 'heartRate',
+      v.respiratoryRateBrpm && 'breathingRate',
+      v.relaxationLevel && 'relaxationLevel',
+    ].filter(Boolean);
+    const device = [v.bloodPressure && 'bloodPressure', v.spo2Pct && 'spo2'].filter(Boolean);
+    this.logger.log(
+      `vitals_complete path=${path} quality=${result.quality.overall} shown=${shown.join(',') || 'none'} ` +
+        `device=${device.join(',') || 'none'} risk=${classification.riskLevel} urgent=${classification.urgent}`,
+    );
+
+    await this.updateWellnessSnapshot(userId, 'VITALS', deterministic.score);
+    const reportId = await this.reportsService.generateForAssessment(
+      userId,
+      assessmentId,
+      language,
+      path === 'with_ai' ? {} : { summaryOverride: VITALS_REPORT_SUMMARY[language] },
+    );
+
+    return {
+      ...output,
+      assessmentId,
+      type: 'VITALS',
+      completedAt: completedAt.toISOString(),
+      ...(reportId ? { reportId } : {}),
+      ...(path === 'ai_failed' ? { explanationUnavailable: true } : {}),
     };
   }
 
@@ -620,6 +793,7 @@ export class AssessmentsService {
     type: AssessmentType,
     systemPrompt: string,
     mode: AssessmentMode = 'FULL',
+    language: OutputLanguage = 'en',
   ) {
     const [definition, answers] = await Promise.all([
       this.prisma.questionnaireDefinition.findFirst({
@@ -658,7 +832,7 @@ export class AssessmentsService {
       input[answer.questionKey] = answer.answer;
     }
 
-    const output = await this.aiProvider.reason({ systemPrompt, input });
+    const output = await this.aiProvider.reason({ systemPrompt, input, language });
     return { ...output, observations: filterObservationsByAllowlist(type, output.observations) };
   }
 
@@ -702,7 +876,7 @@ export class AssessmentsService {
     return results;
   }
 
-  private async reasonFromMedia(assessmentId: string, systemPrompt: string) {
+  private async reasonFromMedia(assessmentId: string, systemPrompt: string, language: OutputLanguage = 'en') {
     const mediaAssets = await this.prisma.mediaAsset.findMany({ where: { assessmentId } });
     const testResults = await this.getTestResults(assessmentId);
     if (mediaAssets.length === 0 && Object.keys(testResults).length === 0) {
@@ -754,6 +928,7 @@ export class AssessmentsService {
           : {}),
       },
       images,
+      language,
     });
 
     // The caller only passes the assessment id, so look the module up here to
@@ -828,6 +1003,10 @@ export class AssessmentsService {
     // even if the read below doesn't see the transaction's write yet.
     const latest = await findLatestScoresByType(this.prisma, userId);
     const summary = computeWellnessSummary([{ type, score }, ...latest]);
+    // A type kept out of the overall score (Vitals, until validated)
+    // must never become it through the fallback below. With nothing else
+    // counted yet there is no overall score to record, so no snapshot.
+    if (summary.overallScore === null && EXCLUDED_FROM_OVERALL_SCORE.includes(type)) return;
     const overallScore = summary.overallScore ?? score;
 
     const columns: Record<WellnessDimensionField, number | null> = {

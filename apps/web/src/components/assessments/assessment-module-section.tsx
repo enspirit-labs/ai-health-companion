@@ -6,6 +6,8 @@ import { Badge } from '@/components/ui/badge';
 import { ASSESSMENT_MODULE_ICONS } from '@/lib/assessments/assessment-module-icons';
 import { AssessmentTypeCard } from '@/components/assessments/assessment-type-card';
 import { useFeatureFlags } from '@/lib/feature-flags/use-feature-flags';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
 
 export function AssessmentModuleSection({
   module,
@@ -14,6 +16,9 @@ export function AssessmentModuleSection({
   module: AssessmentModule;
   isCompleted: (type: AssessmentType) => boolean;
 }) {
+  const t = useMessages(assessmentsMessages);
+  // English is the shared module copy itself; other languages look it up by id.
+  const moduleText = t.modules[module.id] ?? module;
   const Icon = ASSESSMENT_MODULE_ICONS[module.id];
   const { data: featureFlags } = useFeatureFlags();
   const visibleTypes = module.types.filter(
@@ -35,9 +40,9 @@ export function AssessmentModuleSection({
           </span>
           <div className="min-w-0">
             <h2 id={headingId} className="text-base font-medium">
-              {module.label}
+              {moduleText.label}
             </h2>
-            <p className="text-xs text-muted-foreground">{module.description}</p>
+            <p className="text-xs text-muted-foreground">{moduleText.description}</p>
           </div>
         </div>
         {completedCount > 0 ? (
@@ -45,11 +50,11 @@ export function AssessmentModuleSection({
             {completedCount === visibleTypes.length ? (
               <Badge variant="good">
                 <Check className="size-3" aria-hidden="true" />
-                All complete
+                {t.section.allComplete}
               </Badge>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {completedCount} of {visibleTypes.length} complete
+                {t.section.someComplete(completedCount, visibleTypes.length)}
               </p>
             )}
           </div>

@@ -2,6 +2,8 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TangoGame } from '@aidoctor/shared';
 
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
+
 import { TangoGameScreen } from './tango-game-screen';
 
 const mockMutate = jest.fn();
@@ -279,5 +281,62 @@ describe('TangoGameScreen', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+});
+
+describe('TangoGameScreen in Hindi', () => {
+  const hiCell = (r: number, c: number) => screen.getByLabelText(new RegExp(`^पंक्ति ${r}, कॉलम ${c}:`));
+
+  afterEach(() => {
+    clearSavedLanguage();
+    jest.useRealTimers();
+  });
+
+  it('shows the rules, controls and cell names in Hindi, keeping the game name', async () => {
+    await renderInLanguage(<TangoGameScreen game={openGame()} difficulty="EASY" />, 'hi');
+
+    expect(screen.getByRole('heading', { name: 'Tango' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'कैसे खेलें' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('हर सेल में सूरज या चाँद भरें।')).toBeInTheDocument();
+    expect(screen.getByText('आसान')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'वापस लें' })).toBeDisabled();
+    expect(screen.getByLabelText('पंक्ति 1, कॉलम 1: खाली')).toBeInTheDocument();
+  });
+
+  it('explains a broken rule in Hindi', async () => {
+    const user = setupWithFakeTimers();
+    await renderInLanguage(<TangoGameScreen game={openGame()} difficulty="STANDARD" />, 'hi');
+
+    await user.click(hiCell(1, 1));
+    await user.click(hiCell(1, 2));
+    await user.click(hiCell(1, 3));
+    waitOutMistakeDelay();
+
+    expect(feedback(/अरे!.*सिर्फ़ 2 सूरज या चाँद/)).toBeInTheDocument();
+  });
+
+  it('gives the hint reasoning and its buttons in Hindi', async () => {
+    const user = userEvent.setup();
+    await renderInLanguage(<TangoGameScreen game={openGame()} difficulty="STANDARD" />, 'hi');
+
+    await user.click(screen.getByRole('button', { name: 'हिंट' }));
+
+    // Nothing on an empty board forces a move, so the hint falls back to the answer for one cell.
+    expect(feedback(/इस सेल में (सूरज|चाँद) आना चाहिए/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'मेरे लिए भर दें' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ख़ुद करके देखें' })).toBeInTheDocument();
+  });
+
+  it('celebrates a solved grid in Hindi', async () => {
+    const user = userEvent.setup();
+    await renderInLanguage(<TangoGameScreen game={nearlySolvedGame()} difficulty="STANDARD" />, 'hi');
+
+    await user.click(hiCell(1, 1));
+    await user.click(hiCell(1, 2));
+    await user.click(hiCell(1, 2));
+
+    expect(await screen.findByText('ग्रिड पूरा — बहुत बढ़िया सोचा!')).toBeInTheDocument();
+    expect(screen.getByText('लगातार 3 दिन')).toBeInTheDocument();
+    expect(screen.getByText('एक भी हिंट लिए बिना हल किया।')).toBeInTheDocument();
   });
 });

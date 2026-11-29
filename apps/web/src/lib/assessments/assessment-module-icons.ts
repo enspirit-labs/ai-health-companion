@@ -1,4 +1,4 @@
-import { Activity, Brain, Camera, Mic, Utensils, type LucideIcon } from 'lucide-react';
+import { Activity, Brain, Camera, Gauge, Mic, Utensils, type LucideIcon } from 'lucide-react';
 import type { AssessmentModuleId } from '@aidoctor/shared';
 
 /**
@@ -11,4 +11,5 @@ export const ASSESSMENT_MODULE_ICONS: Record<AssessmentModuleId, LucideIcon> = {
   VOCAL: Mic,
   MENTAL_COGNITIVE: Brain,
   LIFESTYLE: Utensils,
+  VITALS: Gauge,
 };

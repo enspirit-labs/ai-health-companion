@@ -1,5 +1,9 @@
 'use client';
 
+import { DEFAULT_LANGUAGE, LANGUAGE_CONFIG } from '@/lib/i18n/language';
+import { isLanguageResolved } from '@/lib/i18n/language-provider';
+import { speechLangFor } from '@/lib/voice/speak';
+
 // Held outside the function so nothing garbage-collects it mid-speech.
 // Safari in particular will silently drop an utterance that's still queued
 // or speaking if no JS reference to it survives past the call that created
@@ -13,9 +17,15 @@ let currentUtterance: SpeechSynthesisUtterance | null = null;
  * stale messages behind a new one. No-ops where the API isn't available
  * (SSR, unsupported browser) rather than throwing. */
 export function speak(text: string): void {
+  // Wait for the saved language on a fresh page load; the guidance loop offers the cue again next frame.
+  if (!isLanguageResolved()) return;
   if (typeof window === 'undefined' || !window.speechSynthesis) return;
   window.speechSynthesis.cancel();
   currentUtterance = new SpeechSynthesisUtterance(text);
+  // Guidance in another script (Hindi) is read with that language's
+  // voice; English keeps the browser default voice, as before.
+  const lang = speechLangFor(text);
+  if (lang !== LANGUAGE_CONFIG[DEFAULT_LANGUAGE].speechTag) currentUtterance.lang = lang;
   window.speechSynthesis.speak(currentUtterance);
 }
 

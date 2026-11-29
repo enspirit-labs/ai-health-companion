@@ -2,13 +2,7 @@
 
 import { useState } from 'react';
 import { Target } from 'lucide-react';
-import {
-  MAX_ACTIVE_GOALS,
-  PERSONAL_GOALS,
-  PERSONAL_GOAL_DESCRIPTIONS,
-  PERSONAL_GOAL_LABELS,
-  type PersonalGoal,
-} from '@aidoctor/shared';
+import { MAX_ACTIVE_GOALS, PERSONAL_GOALS, type PersonalGoal } from '@aidoctor/shared';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -16,10 +10,13 @@ import { ErrorState } from '@/components/error-state';
 import { LoadingState } from '@/components/loading-state';
 import { PageHeader } from '@/components/page-header';
 import { useGoals, useSetGoals } from '@/lib/goals/use-goals';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { settingsMessages } from '@/lib/i18n/messages/settings';
 import { cn } from '@/lib/utils';
 
 // Goal wording needs clinician review.
 export default function GoalsSettingsPage() {
+  const t = useMessages(settingsMessages).goals;
   const goals = useGoals();
   const setGoals = useSetGoals();
   // null = untouched, show what is saved.
@@ -37,19 +34,19 @@ export default function GoalsSettingsPage() {
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-6">
       <PageHeader
-        title="My goals"
+        title={t.title}
         icon={Target}
         backHref="/dashboard"
-        description={`Pick one or two things you'd like to focus on. You can change them any time.`}
+        description={t.description}
       />
 
       {goals.isLoading ? (
-        <LoadingState label="Loading your goals…" />
+        <LoadingState label={t.loading} />
       ) : goals.isError ? (
-        <ErrorState description="Could not load your goals." onRetry={() => goals.refetch()} />
+        <ErrorState description={t.error} onRetry={() => goals.refetch()} />
       ) : (
         <>
-          <ul className="flex flex-col gap-3" aria-label="Goals">
+          <ul className="flex flex-col gap-3" aria-label={t.listLabel}>
             {PERSONAL_GOALS.map((goal) => {
               const checked = selected.includes(goal);
               const disabled = !checked && atLimit;
@@ -66,8 +63,8 @@ export default function GoalsSettingsPage() {
                       checked && 'border-primary bg-primary/5',
                     )}
                   >
-                    <span className="text-sm font-medium">{PERSONAL_GOAL_LABELS[goal]}</span>
-                    <span className="text-sm text-muted-foreground">{PERSONAL_GOAL_DESCRIPTIONS[goal]}</span>
+                    <span className="text-sm font-medium">{t.labels[goal]}</span>
+                    <span className="text-sm text-muted-foreground">{t.descriptions[goal]}</span>
                   </button>
                 </li>
               );
@@ -75,18 +72,18 @@ export default function GoalsSettingsPage() {
           </ul>
 
           <p className="text-xs text-muted-foreground">
-            {selected.length} of {MAX_ACTIVE_GOALS} chosen
+            {t.chosen(selected.length, MAX_ACTIVE_GOALS)}
           </p>
 
-          {setGoals.isError ? <Alert variant="error">We couldn&apos;t save your goals. Please try again.</Alert> : null}
-          {setGoals.isSuccess && !dirty ? <Alert variant="success">Your goals are saved.</Alert> : null}
+          {setGoals.isError ? <Alert variant="error">{t.saveError}</Alert> : null}
+          {setGoals.isSuccess && !dirty ? <Alert variant="success">{t.saved}</Alert> : null}
 
           <Button
             type="button"
             disabled={!dirty || selected.length === 0 || setGoals.isPending}
             onClick={() => setGoals.mutate(selected, { onSuccess: () => setDraft(null) })}
           >
-            {setGoals.isPending ? 'Saving…' : 'Save goals'}
+            {setGoals.isPending ? t.saving : t.save}
           </Button>
         </>
       )}

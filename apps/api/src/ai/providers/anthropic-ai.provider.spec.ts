@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import Anthropic from '@anthropic-ai/sdk';
 
-import { OUTPUT_FILTER_FALLBACK } from '@aidoctor/shared';
+import { OUTPUT_FILTER_FALLBACK, OUTPUT_FILTER_FALLBACK_HI } from '@aidoctor/shared';
 
 import { AnthropicAiProvider } from './anthropic-ai.provider';
 
@@ -185,6 +185,100 @@ describe('AnthropicAiProvider', () => {
 
       await expect(provider.chat({ systemPrompt: 'sys', messages: [] })).rejects.toThrow('boom');
       expect(create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Hindi output, filtered as strictly as English.
+  describe('Hindi output', () => {
+    const systemOf = (call: number) => (create.mock.calls[call][0] as { system: string }).system;
+    let warnSpy: jest.SpyInstance<void, unknown[]>;
+
+    beforeEach(() => {
+      warnSpy = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    });
+    afterEach(() => warnSpy.mockRestore());
+
+    const scored = (value: string, title = 'रोज़ थोड़ी वॉक करें') =>
+      textResponse(
+        JSON.stringify({
+          score: 70,
+          observations: [{ label: 'skinTexture', value }],
+          recommendations: [{ title, detail: 'रात को स्क्रीन जल्दी बंद करें।', priority: 'LOW' }],
+          riskLevel: 'LOW',
+          confidence: 80,
+          disclaimer: 'सिर्फ़ वेलनेस जानकारी।',
+        }),
+      );
+
+    it('asks for Hindi text, keeping labels and enum values in English, when the language is Hindi', async () => {
+      create.mockResolvedValue(scored('त्वचा सामान्य दिख रही है'));
+
+      const result = await provider.reason({ systemPrompt: 'sys', input: {}, language: 'hi' });
+
+      expect(systemOf(0)).toMatch(/^sys\n\nOutput language: Hindi/);
+      expect(systemOf(0)).toContain('exact English label names');
+      expect(result.observations[0].value).toBe('त्वचा सामान्य दिख रही है');
+    });
+
+    it('leaves the English prompt unchanged when no language or English is given', async () => {
+      create.mockResolvedValue(scored('Looks fine'));
+
+      await provider.reason({ systemPrompt: 'sys', input: {} });
+      await provider.reason({ systemPrompt: 'sys', input: {}, language: 'en' });
+
+      expect(systemOf(0)).toBe('sys');
+      expect(systemOf(1)).toBe('sys');
+    });
+
+    it('catches a Hindi condition name and falls back to Hindi copy after a retry', async () => {
+      create.mockResolvedValue(scored('यह मधुमेह का संकेत हो सकता है'));
+
+      const result = await provider.reason({ systemPrompt: 'sys', input: {}, language: 'hi' });
+
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(result)).not.toContain('मधुमेह');
+      expect(result.recommendations[0].title).toBe(OUTPUT_FILTER_FALLBACK_HI.recommendation.title);
+      expect(result.score).toBe(70);
+    });
+
+    it('writes report summaries in Hindi and filters them', async () => {
+      create.mockResolvedValue(textResponse(JSON.stringify({ summary: 'आपको डायबिटीज़ हो सकती है।' })));
+
+      const result = await provider.summarize({ systemPrompt: 'sys', input: {}, language: 'hi' });
+
+      expect(systemOf(0)).toContain('Output language: Hindi');
+      expect(result.summary).toBe(OUTPUT_FILTER_FALLBACK_HI.summary);
+    });
+
+    it('blocks Hindi dosing advice in chat and falls back in Hindi', async () => {
+      create.mockResolvedValue(textResponse('अपनी दवा बंद कर दें और रोज़ 500 मिलीग्राम लें।'));
+
+      const result = await provider.chat({
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'मुझे नींद नहीं आती' }],
+        language: 'hi',
+      });
+
+      expect(result.reply).toBe(OUTPUT_FILTER_FALLBACK_HI.chat);
+      expect(warnSpy.mock.calls.map(String).join(' ')).toContain('kind=medication');
+    });
+
+    it('asks a Hindi Pinpoint game for accepted answers and keeps them', async () => {
+      create.mockResolvedValue(
+        textResponse(
+          JSON.stringify({ theme: 'चाय के प्रकार', clues: ['मसाला', 'अदरक', 'इलायची'], acceptedAnswers: ['Types of tea', 'chai ke prakar'] }),
+        ),
+      );
+
+      const game = await provider.generatePulseGame({
+        vibe: { energy: 'LOW', calm: true, dayTags: [] },
+        difficulty: 'EASY',
+        systemPrompt: 'sys',
+        language: 'hi',
+      } as unknown as Parameters<AnthropicAiProvider['generatePulseGame']>[0]);
+
+      expect(systemOf(0)).toContain('acceptedAnswers');
+      expect(game.acceptedAnswers).toEqual(['Types of tea', 'chai ke prakar']);
     });
   });
 

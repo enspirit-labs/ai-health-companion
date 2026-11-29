@@ -47,11 +47,28 @@ const STOP_WORDS = new Set([
   'kinds',
 ]);
 
+/**
+ * Hindi filler words: postpositions, "words/things", "and/or" and
+ * the like, written as they look after normalisation (no nukta or nasal marks).
+ */
+const STOP_WORDS_HI = new Set(
+  ['के', 'की', 'का', 'को', 'में', 'से', 'पर', 'जो', 'वाले', 'वाली', 'वाला', 'शब्द', 'चीज़ें', 'चीज़', 'और', 'या', 'है', 'हैं', 'एक', 'कुछ', 'ये', 'वे', 'वो'].map(
+    (word) => stripHindiMarks(word),
+  ),
+);
+
+/** Nukta and chandrabindu/anusvara are typed inconsistently; drop them before comparing. */
+function stripHindiMarks(value: string): string {
+  return value.replace(/[\u093C\u0901\u0902]/g, '');
+}
+
 function normalize(value: string): string {
-  return value
+  return stripHindiMarks(value.normalize('NFKD'))
     .toLowerCase()
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[‘’“”]/g, "'")
-    .replace(/[^a-z0-9'\s-]/g, ' ')
+    .replace(/[^a-z0-9\u0900-\u097F'\s-]/g, ' ')
+    .replace(/[\u0964\u0965]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -72,7 +89,7 @@ function contentTokens(value: string): string[] {
     // of the token, so it could never match a bare guess of "fall".
     .map((token) => token.replace(/^['-]+|['-]+$/g, ''))
     .filter(Boolean)
-    .filter((token) => !STOP_WORDS.has(token))
+    .filter((token) => !STOP_WORDS.has(token) && !STOP_WORDS_HI.has(token))
     .map(stem);
 }
 
@@ -133,7 +150,12 @@ function tokenOverlap(guessTokens: string[], answerTokens: string[]): number {
  * two — the player deserves credit for finding the right idea in different
  * words, which is the whole skill the game tests.
  */
-export function scorePinpointGuess(guess: string, category: string): number {
+export function scorePinpointGuess(guess: string, category: string | readonly string[]): number {
+  // A theme can have accepted alternatives (its English and Hinglish forms for a
+  // Hindi game): the guess scores against the closest one.
+  if (typeof category !== 'string') {
+    return Math.max(0, ...category.map((answer) => scorePinpointGuess(guess, answer)));
+  }
   const normalizedGuess = normalize(guess);
   const normalizedCategory = normalize(category);
   if (!normalizedGuess) return 0;
@@ -146,7 +168,7 @@ export function scorePinpointGuess(guess: string, category: string): number {
 }
 
 /** Whole-percent form used for the LinkedIn-style per-guess "% match" readout. */
-export function pinpointMatchPercent(guess: string, category: string): number {
+export function pinpointMatchPercent(guess: string, category: string | readonly string[]): number {
   return Math.round(scorePinpointGuess(guess, category) * 100);
 }
 
@@ -165,8 +187,13 @@ export function pinpointMatchPercent(guess: string, category: string): number {
  */
 export const PINPOINT_ACCEPT_THRESHOLD = 0.7;
 
-export function isPinpointGuessCorrect(guess: string, category: string): boolean {
+export function isPinpointGuessCorrect(guess: string, category: string | readonly string[]): boolean {
   return scorePinpointGuess(guess, category) >= PINPOINT_ACCEPT_THRESHOLD;
+}
+
+/** Every answer a Pinpoint game accepts: its theme plus any alternatives. */
+export function pinpointAnswers(game: { theme: string; acceptedAnswers?: readonly string[] }): string[] {
+  return [game.theme, ...(game.acceptedAnswers ?? [])];
 }
 
 export interface PinpointAnswerShape {

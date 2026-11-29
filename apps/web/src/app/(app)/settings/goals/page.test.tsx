@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { useGoals, useSetGoals } from '@/lib/goals/use-goals';
 import GoalsSettingsPage from './page';
@@ -50,5 +51,27 @@ describe('GoalsSettingsPage', () => {
     mockUseGoals.mockReturnValue({ isLoading: false, isError: true, data: undefined, refetch: jest.fn() });
     render(<GoalsSettingsPage />);
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load your goals.');
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('renders the heading, goals, count and save button in Hindi', async () => {
+      await renderInLanguage(<GoalsSettingsPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'मेरे लक्ष्य' })).toBeInTheDocument();
+      expect(screen.getByRole('list', { name: 'लक्ष्य' })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: /बेहतर नींद/ })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /ज़्यादा चलना-फिरना/ })).not.toBeChecked();
+      expect(screen.getByText('2 में से 1 चुने गए')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'लक्ष्य सेव करें' })).toBeDisabled();
+      expect(screen.queryByText('Sleep better')).toBeNull();
+    });
+
+    it('confirms a save in Hindi', async () => {
+      mockUseSetGoals.mockReturnValue({ isPending: false, isError: false, isSuccess: true, mutate });
+      await renderInLanguage(<GoalsSettingsPage />, 'hi');
+      expect(screen.getByText('आपके लक्ष्य सेव हो गए हैं।')).toBeInTheDocument();
+    });
   });
 });

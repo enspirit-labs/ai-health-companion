@@ -6,6 +6,7 @@ import {
   Footprints,
   Hand,
   HeartHandshake,
+  HeartPulse,
   Mic,
   PersonStanding,
   ScanFace,
@@ -38,4 +39,5 @@ export const ASSESSMENT_ICONS: Record<AssessmentType, LucideIcon> = {
   SQUATS: Dumbbell,
   MENTAL_WELLNESS: HeartHandshake,
   LIFESTYLE: Utensils,
+  VITALS: HeartPulse,
 };

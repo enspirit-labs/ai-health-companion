@@ -13,10 +13,14 @@ import { RecommendationsCard } from '@/components/reports/recommendations-card';
 import { RiskLevelBadge } from '@/components/risk-level-badge';
 import { InlineWellnessDisclaimer } from '@/components/wellness-disclaimer';
 import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
+import { useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { localizeReportTitle, reportsMessages } from '@/lib/i18n/messages/reports';
 import { useReport } from '@/lib/reports/use-reports';
 
 export default function ReportDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const t = useMessages(reportsMessages).detail;
+  const { language } = useLanguage();
   const report = useReport(id);
   // A report is one assessment today, so there's only ever one scored
   // section — this is the one whose score heads the report card.
@@ -25,22 +29,20 @@ export default function ReportDetailPage({ params }: { params: Promise<{ id: str
 
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-10">
-      <PageHeader title="Report" backHref="/reports" backLabel="All Reports" />
+      <PageHeader title={t.title} backHref="/reports" backLabel={t.backLabel} />
 
       {report.isLoading ? (
-        <LoadingState label="Loading report…" />
+        <LoadingState label={t.loading} />
       ) : report.isError ? (
-        <ErrorState description="Could not load this report." onRetry={() => report.refetch()} />
+        <ErrorState description={t.error} onRetry={() => report.refetch()} />
       ) : !report.data ? (
-        <ErrorState title="Report not found" description="This report may have been removed." />
+        <ErrorState title={t.notFoundTitle} description={t.notFoundDescription} />
       ) : report.data.status !== 'READY' ? (
         <Card>
           <CardHeader className="pb-6">
-            <CardTitle>{report.data.title}</CardTitle>
+            <CardTitle>{localizeReportTitle(report.data.title, language)}</CardTitle>
             <CardDescription>
-              {report.data.status === 'FAILED'
-                ? 'Something went wrong generating this report.'
-                : 'This report is still being generated.'}
+              {report.data.status === 'FAILED' ? t.failed : t.generating}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -51,8 +53,8 @@ export default function ReportDetailPage({ params }: { params: Promise<{ id: str
               <div className="flex items-start gap-2.5">
                 {PrimaryIcon ? <PrimaryIcon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" /> : null}
                 <div className="space-y-1.5">
-                  <CardTitle>{report.data.title}</CardTitle>
-                  <CardDescription>Generated {new Date(report.data.createdAt).toLocaleString()}</CardDescription>
+                  <CardTitle>{localizeReportTitle(report.data.title, language)}</CardTitle>
+                  <CardDescription>{t.generated(report.data.createdAt)}</CardDescription>
                 </div>
               </div>
               {/* The score is the single most important number in this report —
@@ -69,7 +71,7 @@ export default function ReportDetailPage({ params }: { params: Promise<{ id: str
               {report.data.summary ? <p className="text-sm">{report.data.summary}</p> : null}
               <Button asChild variant="outline" size="sm">
                 <a href={`/api/reports/${report.data.id}/pdf`} download>
-                  <Download className="size-4" /> Download PDF
+                  <Download className="size-4" /> {t.downloadPdf}
                 </a>
               </Button>
             </CardContent>
@@ -83,7 +85,7 @@ export default function ReportDetailPage({ params }: { params: Promise<{ id: str
               {section.observations.length > 0 ? (
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Observations</CardTitle>
+                    <CardTitle className="text-base">{t.observations}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <ObservationsList observations={section.observations} />

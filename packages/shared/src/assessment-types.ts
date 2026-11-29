@@ -13,6 +13,7 @@ export const ASSESSMENT_TYPES = [
   'SQUATS',
   'MENTAL_WELLNESS',
   'LIFESTYLE',
+  'VITALS',
 ] as const;
 
 export type AssessmentType = (typeof ASSESSMENT_TYPES)[number];

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 
 import { useToggleWeeklyAction, useWeeklyActions } from '@/lib/goals/use-weekly-actions';
 import { WeeklyActionsCard } from './weekly-actions-card';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 jest.mock('@/lib/goals/use-weekly-actions', () => ({
   useWeeklyActions: jest.fn(),
@@ -79,5 +80,36 @@ describe('WeeklyActionsCard', () => {
     mockUseWeeklyActions.mockReturnValue({ isLoading: false, isError: true, data: undefined, refetch: jest.fn() });
     render(<WeeklyActionsCard />);
     expect(screen.getByRole('alert')).toHaveTextContent("Could not load this week's actions.");
+  });
+});
+
+describe('WeeklyActionsCard in Hindi', () => {
+  afterEach(() => clearSavedLanguage());
+
+  it('shows its own wording in Hindi and leaves the action text as the server sent it', async () => {
+    mockUseToggle.mockReturnValue({ isPending: false, isError: false, mutate: jest.fn() });
+    mockUseWeeklyActions.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { weekStart: '2026-10-26', lighter: false, actions: ACTIONS },
+    });
+    await renderInLanguage(<WeeklyActionsCard />, 'hi');
+    expect(screen.getByText('इस हफ़्ते')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'इस हफ़्ते के काम' })).toBeInTheDocument();
+    expect(screen.getByText('इस हफ़्ते 3 में से 1 पूरे')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /wind down/i })).toBeChecked();
+  });
+
+  it('puts the pick-a-goal link where Hindi word order needs it', async () => {
+    mockUseToggle.mockReturnValue({ isPending: false, isError: false, mutate: jest.fn() });
+    mockUseWeeklyActions.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { weekStart: '2026-10-26', lighter: false, actions: [] },
+    });
+    await renderInLanguage(<WeeklyActionsCard />, 'hi');
+    const link = screen.getByRole('link', { name: 'एक लक्ष्य चुनें' });
+    expect(link).toHaveAttribute('href', '/settings/goals');
+    expect(link.parentElement).toHaveTextContent('हर हफ़्ते कुछ छोटे काम पाने के लिए एक लक्ष्य चुनें।');
   });
 });

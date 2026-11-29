@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { ArrowRight, Compass, Sparkles } from 'lucide-react';
-import { ASSESSMENT_DESCRIPTIONS, ASSESSMENT_LABELS, isAssessmentTypeFlaggedOff } from '@aidoctor/shared';
+import { isAssessmentTypeFlaggedOff } from '@aidoctor/shared';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,6 +12,9 @@ import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
 import { slugFromAssessmentType } from '@/lib/assessments/type-slug';
 import { useRecommendedAssessment } from '@/lib/dashboard/use-dashboard';
 import { useFeatureFlags } from '@/lib/feature-flags/use-feature-flags';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
 import { PulseGameTeaser } from './pulse-game-teaser';
 
 /**
@@ -25,6 +28,8 @@ export function RecommendedAssessmentCard() {
   const recommended = useRecommendedAssessment();
   const data = recommended.data;
   const { data: featureFlags } = useFeatureFlags();
+  const t = useMessages(dashboardMessages).recommended;
+  const labels = useMessages(wellnessLabelMessages);
   // A flag-gated type (Voice, Tongue) that's switched off is never suggested —
   // its start endpoint would 404.
   const type =
@@ -39,17 +44,17 @@ export function RecommendedAssessmentCard() {
           {isGame ? <Sparkles className="size-5" aria-hidden="true" /> : <Compass className="size-5" aria-hidden="true" />}
         </div>
         <div className="space-y-0.5">
-          <CardTitle className="text-base">Something new to try</CardTitle>
+          <CardTitle className="text-base">{t.title}</CardTitle>
           <CardDescription>
-            {isGame ? "A quick game based on today's check-in." : 'A rotating suggestion alongside your daily check-in.'}
+            {isGame ? t.gameDescription : t.assessmentDescription}
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent>
         {recommended.isLoading ? (
-          <LoadingState label="Loading a suggestion…" />
+          <LoadingState label={t.loading} />
         ) : recommended.isError ? (
-          <ErrorState description="Could not load a suggestion." onRetry={() => recommended.refetch()} />
+          <ErrorState description={t.error} onRetry={() => recommended.refetch()} />
         ) : data?.kind === 'GAME' ? (
           <PulseGameTeaser
             game={data.game}
@@ -61,12 +66,12 @@ export function RecommendedAssessmentCard() {
           <div className="flex items-center gap-3">
             <Icon className="size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="flex-1">
-              <p className="text-sm font-medium">{ASSESSMENT_LABELS[type]}</p>
-              <p className="text-xs text-muted-foreground">{ASSESSMENT_DESCRIPTIONS[type]}</p>
+              <p className="text-sm font-medium">{labels.assessmentLabels[type]}</p>
+              <p className="text-xs text-muted-foreground">{labels.assessmentDescriptions[type]}</p>
             </div>
             <Button asChild variant="outline" size="sm">
               <Link href={`/assessments/${slugFromAssessmentType(type)}`}>
-                Try it <ArrowRight className="size-3.5" aria-hidden="true" />
+                {t.tryIt} <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
             </Button>
           </div>

@@ -7,21 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { LoadingState } from '@/components/loading-state';
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useUpdateConsent } from '@/lib/consent/use-consent';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
 
-const COPY = {
-  CAMERA: {
-    icon: Camera,
-    title: 'Camera access needed',
-    description:
-      'This assessment analyzes a photo captured with your camera — nothing is saved unless you submit it.',
-  },
-  MICROPHONE: {
-    icon: Mic,
-    title: 'Microphone access needed',
-    description:
-      'This assessment analyzes your voice from a short recording — nothing is saved unless you submit it.',
-  },
-} as const;
+// Consent wording: reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
+// The copy itself is in assessmentsMessages.consentGate.
+const ICONS = { CAMERA: Camera, MICROPHONE: Mic } as const;
 
 export function ConsentGate({
   type,
@@ -37,13 +28,15 @@ export function ConsentGate({
 }) {
   const { data: user, isLoading } = useCurrentUser();
   const updateConsent = useUpdateConsent();
-  const { icon: Icon, title, description: defaultDescription } = COPY[type];
+  const t = useMessages(assessmentsMessages).consentGate;
+  const Icon = ICONS[type];
+  const { title, description: defaultDescription, allow } = t.copy[type];
   const description = descriptionOverride ?? defaultDescription;
 
   if (isLoading || !user) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <LoadingState label="Loading…" />
+        <LoadingState label={t.loading} />
       </div>
     );
   }
@@ -68,17 +61,17 @@ export function ConsentGate({
               disabled={updateConsent.isPending}
               onClick={() => updateConsent.mutate({ type, granted: false })}
             >
-              Not now
+              {t.notNow}
             </Button>
             <Button
               disabled={updateConsent.isPending}
               onClick={() => updateConsent.mutate({ type, granted: true })}
             >
-              Allow {type === 'CAMERA' ? 'camera' : 'microphone'} access
+              {allow}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Skip anytime — we&apos;ll score you on the assessments you complete.
+            {t.skipNote}
           </p>
         </CardContent>
       </Card>

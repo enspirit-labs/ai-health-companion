@@ -4,6 +4,8 @@ import { useCallback, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { movementTestMessages } from '@/lib/i18n/messages/movement-tests';
 
 interface Props {
   isSubmitting: boolean;
@@ -33,6 +35,7 @@ function wait(ms: number) {
 }
 
 export function MemoryTest({ isSubmitting, onComplete }: Props) {
+  const m = useMessages(movementTestMessages).memory;
   const [started, setStarted] = useState(false);
   const [sequence, setSequence] = useState<number[]>([]);
   const [userInput, setUserInput] = useState<number[]>([]);
@@ -102,12 +105,9 @@ export function MemoryTest({ isSubmitting, onComplete }: Props) {
   if (!started) {
     return (
       <div className="flex flex-col items-center gap-4 rounded-2xl border px-6 py-8 text-center">
-        <p className="text-sm font-medium">Memory check</p>
-        <p className="max-w-xs text-xs text-muted-foreground">
-          Watch the pattern light up, then repeat it by tapping the tiles in the same order. The pattern gets
-          longer each round.
-        </p>
-        <Button onClick={handleStart}>Start</Button>
+        <p className="text-sm font-medium">{m.title}</p>
+        <p className="max-w-xs text-xs text-muted-foreground">{m.intro}</p>
+        <Button onClick={handleStart}>{m.start}</Button>
       </div>
     );
   }
@@ -115,14 +115,14 @@ export function MemoryTest({ isSubmitting, onComplete }: Props) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-2xl border px-6 py-8 text-center">
       <p className="text-sm font-medium">
-        Round {sequence.length}: {isPlayingBack ? 'watch the pattern' : 'your turn'}
+        {m.round(sequence.length, isPlayingBack)}
       </p>
       <div className="grid grid-cols-2 gap-3">
         {TILES.map((tile) => (
           <button
             key={tile.key}
             type="button"
-            aria-label={`Tile ${tile.key + 1}`}
+            aria-label={m.tile(tile.key + 1)}
             disabled={isPlayingBack || isSubmitting}
             onClick={() => handleTileClick(tile.key)}
             className={cn(

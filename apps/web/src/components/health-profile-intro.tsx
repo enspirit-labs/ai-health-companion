@@ -5,6 +5,8 @@ import { ClipboardList, Clock, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useCurrentUser } from '@/lib/auth/use-auth';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { onboardingMessages } from '@/lib/i18n/messages/onboarding';
 
 /**
  * The first screen a brand-new user sees right after signup — this owns the
@@ -16,6 +18,7 @@ import { useCurrentUser } from '@/lib/auth/use-auth';
 export function HealthProfileIntroCard({ onContinue }: { onContinue: () => void }) {
   const { data: user } = useCurrentUser();
   const firstName = user?.fullName.split(' ')[0];
+  const m = useMessages(onboardingMessages).intro;
 
   return (
     <Card className="stripe-top w-full max-w-lg overflow-hidden">
@@ -24,23 +27,21 @@ export function HealthProfileIntroCard({ onContinue }: { onContinue: () => void 
           <ClipboardList aria-hidden="true" className="size-7 text-accent-foreground" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-medium">Welcome{firstName ? `, ${firstName}` : ''}</h1>
-          <p className="text-sm text-muted-foreground">
-            Let&apos;s build your health profile to personalize your results.
-          </p>
+          <h1 className="text-2xl font-medium">{m.welcome(firstName || undefined)}</h1>
+          <p className="text-sm text-muted-foreground">{m.body}</p>
         </div>
         <div className="flex items-center gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <Clock className="size-3.5" aria-hidden="true" />
-            ~2 min
+            {m.duration}
           </span>
           <span className="flex items-center gap-1">
             <Lock className="size-3.5" aria-hidden="true" />
-            Private &amp; skippable
+            {m.privacy}
           </span>
         </div>
         <Button size="lg" onClick={onContinue}>
-          Let&apos;s get started
+          {m.start}
         </Button>
       </CardContent>
     </Card>

@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { ReportListItem } from './report-list-item';
 
@@ -91,6 +92,38 @@ describe('ReportListItem', () => {
       render(<ReportListItem report={READY_REPORT} dateStyle="datetime" />);
       expect(screen.getByText('Jan 1, 2026, 5:14 PM')).toBeInTheDocument();
       expect(screen.queryByText(/\d{1,2}:\d{2}:\d{2}/)).toBeNull();
+    });
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('shows the status and an hi-IN date in Hindi', async () => {
+      await renderInLanguage(<ReportListItem report={READY_REPORT} dateStyle="datetime" />, 'hi');
+      expect(screen.getByText('तैयार')).toBeInTheDocument();
+      expect(screen.getByText('1 जन॰ 2026, 5:14 pm')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['GENERATING', 'बन रही है'],
+      ['FAILED', 'नहीं बन सकी'],
+    ] as const)('labels a %s row in Hindi', async (status, label) => {
+      await renderInLanguage(<ReportListItem report={{ ...GENERATING_REPORT, status }} />, 'hi');
+      expect(screen.getByText(label)).toBeInTheDocument();
+      expect(screen.getByText('8/1/2026')).toBeInTheDocument();
+    });
+
+    it('shows assessment and weekly roll-up titles in Hindi, keeping the icon and link', async () => {
+      await renderInLanguage(
+        <ul>
+          <ReportListItem report={READY_REPORT} />
+          <ReportListItem report={UNMATCHED_REPORT} />
+        </ul>,
+        'hi',
+      );
+      expect(screen.getByRole('link', { name: /चेहरे की जाँच रिपोर्ट/ })).toHaveAttribute('href', '/reports/r1');
+      expect(screen.getByText('डेली पल्स — साप्ताहिक सारांश — 2026-01-01')).toBeInTheDocument();
+      expect(screen.queryByText('Face Assessment Report')).toBeNull();
     });
   });
 });

@@ -5,6 +5,10 @@ import { ESCALATION_COPY } from '@aidoctor/shared';
 import { ClientApiError } from '@/lib/api/client-fetch';
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useChatHistory, useChatSessions, useCreateChatSession, useSendChatMessage } from '@/lib/chat/use-chat';
+import { isSpeechSynthesisSupported } from '@/lib/voice/speak';
+import { useSpeechInput, type SpeechInput } from '@/lib/voice/use-speech-input';
+import { LanguageSwitch } from '@/components/language-switch';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import ChatPage from './page';
 
 jest.mock('@/lib/chat/use-chat', () => ({
@@ -18,6 +22,14 @@ jest.mock('@/lib/chat/use-chat', () => ({
 // query on every authenticated page, so the page never fetches on its own.
 jest.mock('@/lib/auth/use-auth', () => ({
   useCurrentUser: jest.fn(),
+}));
+// the browser speech APIs are wrapped in these modules; the page is
+// tested against their contract (supported flag, status, transcript callback).
+jest.mock('@/lib/voice/use-speech-input', () => ({ useSpeechInput: jest.fn() }));
+jest.mock('@/lib/voice/speak', () => ({
+  isSpeechSynthesisSupported: jest.fn(() => false),
+  speak: jest.fn(() => Promise.resolve()),
+  stopSpeaking: jest.fn(),
 }));
 jest.mock('@/lib/consent/use-consent', () => ({
   useUpdateConsent: () => ({ isPending: false, isError: false, mutate: jest.fn() }),
@@ -42,6 +54,23 @@ const mockUseChatSessions = useChatSessions as jest.Mock;
 const mockUseCreateChatSession = useCreateChatSession as jest.Mock;
 const mockUseSendChatMessage = useSendChatMessage as jest.Mock;
 const mockUseCurrentUser = useCurrentUser as jest.Mock;
+const mockUseSpeechInput = useSpeechInput as jest.Mock;
+const mockSynthesisSupported = isSpeechSynthesisSupported as jest.Mock;
+
+function speechInput(overrides: Partial<SpeechInput> = {}): SpeechInput {
+  return {
+    supported: false,
+    status: 'idle',
+    hearing: false,
+    startedAt: null,
+    error: null,
+    start: jest.fn(),
+    stop: jest.fn(),
+    cancel: jest.fn(),
+    clearError: jest.fn(),
+    ...overrides,
+  };
+}
 
 const USER_MESSAGE = { id: 'm1', role: 'USER', content: 'How am I doing?' };
 const ASSISTANT_MESSAGE = { id: 'm2', role: 'ASSISTANT', content: 'Your scores look steady.' };
@@ -76,6 +105,8 @@ describe('ChatPage', () => {
     mockUseChatSessions.mockReturnValue(sessionsWith([SESSION_RECENT, SESSION_OLDER]));
     mockUseCreateChatSession.mockReturnValue({ isPending: false, isError: false, mutate: jest.fn() });
     mockUseCurrentUser.mockReturnValue({ data: { fullName: 'Ada Lovelace', consentAiProcessing: true } });
+    mockUseSpeechInput.mockReturnValue(speechInput());
+    mockSynthesisSupported.mockReturnValue(false);
     Element.prototype.scrollIntoView = jest.fn();
   });
 
@@ -565,6 +596,223 @@ describe('ChatPage', () => {
       mockUseChatHistory.mockReturnValue(historyWith([USER_MESSAGE]));
       render(<ChatPage />);
       expect(screen.queryByRole('button', { name: 'Copy reply' })).toBeNull();
+    });
+  });
+
+  describe('voice', () => {
+    /** The transcript callback the page handed to useSpeechInput on its last render. */
+    const lastOnTranscript = () =>
+      mockUseSpeechInput.mock.calls[mockUseSpeechInput.mock.calls.length - 1][0].onTranscript as (t: string) => void;
+
+    it('hides the mic in a browser without speech recognition, and typing still works', async () => {
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.queryByRole('button', { name: 'Speak your message' })).toBeNull();
+      await userEvent.type(screen.getByRole('textbox', { name: 'Message your AI Health Coach' }), 'Hello');
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+    });
+
+    it('listens in English by default', () => {
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+      expect(mockUseSpeechInput).toHaveBeenCalledWith(expect.objectContaining({ language: 'en' }));
+    });
+
+    it('starts listening only when the user taps the mic', async () => {
+      const start = jest.fn();
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, start }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(start).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: 'Speak your message' }));
+      expect(start).toHaveBeenCalledTimes(1);
+    });
+
+    it('puts the spoken words in the box to check, after any typed text, and never sends them', async () => {
+      const mutate = jest.fn();
+      mockUseSendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate });
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+      const box = screen.getByRole('textbox', { name: 'Message your AI Health Coach' });
+      await userEvent.type(box, 'Quick question:');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Speak your message' }));
+      act(() => lastOnTranscript()('I slept badly'));
+      act(() => lastOnTranscript()('I slept badly this week'));
+
+      expect(box).toHaveValue('Quick question: I slept badly this week');
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it('shows a listening bar, and stops listening and ignores late words when the message is sent', async () => {
+      const cancel = jest.fn();
+      const mutate = jest.fn();
+      mockUseSendChatMessage.mockReturnValue({ isPending: false, isError: false, mutate });
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'listening', startedAt: Date.now(), cancel }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.getByText('Listening…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Stop voice input' })).toHaveAttribute('aria-pressed', 'true');
+      act(() => lastOnTranscript()('How am I doing'));
+      await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
+
+      expect(mutate).toHaveBeenCalledWith('How am I doing');
+      expect(cancel).toHaveBeenCalled();
+    });
+
+    it('says the mic is starting before the browser has opened it', () => {
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'starting', startedAt: Date.now() }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.getByText('Starting the microphone…')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Message your AI Health Coach' })).toHaveAttribute(
+        'placeholder',
+        'Start speaking…',
+      );
+    });
+
+    it('shows when speech is coming in', () => {
+      mockUseSpeechInput.mockReturnValue(
+        speechInput({ supported: true, status: 'listening', hearing: true, startedAt: Date.now() }),
+      );
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.getByText('Hearing you…')).toBeInTheDocument();
+    });
+
+    it('Done stops listening and keeps the words', async () => {
+      const stop = jest.fn();
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'listening', startedAt: Date.now(), stop }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+      act(() => lastOnTranscript()('Help me sleep better'));
+
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      expect(stop).toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Message your AI Health Coach' })).toHaveValue('Help me sleep better');
+    });
+
+    it('Cancel drops the dictated words and puts back what was typed before', async () => {
+      const cancel = jest.fn();
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, cancel }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      const { rerender } = render(<ChatPage />);
+      const box = screen.getByRole('textbox', { name: 'Message your AI Health Coach' });
+      await userEvent.type(box, 'Quick question:');
+      await userEvent.click(screen.getByRole('button', { name: 'Speak your message' }));
+
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'listening', startedAt: Date.now(), cancel }));
+      rerender(<ChatPage />);
+      act(() => lastOnTranscript()('something I did not mean'));
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(cancel).toHaveBeenCalled();
+      expect(box).toHaveValue('Quick question:');
+    });
+
+    it('stops listening when the user starts typing, keeping their edit', async () => {
+      const cancel = jest.fn();
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'listening', startedAt: Date.now(), cancel }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+      act(() => lastOnTranscript()('I slept badly'));
+
+      const box = screen.getByRole('textbox', { name: 'Message your AI Health Coach' });
+      await userEvent.type(box, '!');
+
+      expect(cancel).toHaveBeenCalled();
+      expect(box).toHaveValue('I slept badly!');
+    });
+
+    it('explains when the speech service cannot be reached', () => {
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'error', error: 'network' }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.getByText(/needs an internet connection/)).toBeInTheDocument();
+    });
+
+    it('explains a blocked microphone and keeps typing available', () => {
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true, status: 'error', error: 'blocked' }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      expect(screen.getByText(/Microphone access is blocked/)).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Message your AI Health Coach' })).toBeEnabled();
+    });
+
+    it('clears the voice error once the user sends a typed message', async () => {
+      const clearError = jest.fn();
+      mockUseSpeechInput.mockReturnValue(
+        speechInput({ supported: true, status: 'error', error: 'blocked', clearError }),
+      );
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      render(<ChatPage />);
+
+      await userEvent.type(screen.getByRole('textbox', { name: 'Message your AI Health Coach' }), 'Hello{Enter}');
+
+      expect(clearError).toHaveBeenCalled();
+    });
+
+    it('offers Read aloud on coach replies and the crisis card, not on the user\'s messages', () => {
+      mockSynthesisSupported.mockReturnValue(true);
+      const crisis = { id: 'm3', role: 'ASSISTANT', content: ESCALATION_COPY.CRISIS };
+      mockUseChatHistory.mockReturnValue(historyWith([USER_MESSAGE, ASSISTANT_MESSAGE, crisis]));
+      render(<ChatPage />);
+
+      expect(screen.getAllByRole('button', { name: 'Read aloud' })).toHaveLength(2);
+    });
+
+    it('hides Read aloud without speech synthesis', () => {
+      mockUseChatHistory.mockReturnValue(historyWith([USER_MESSAGE, ASSISTANT_MESSAGE]));
+      render(<ChatPage />);
+      expect(screen.queryByRole('button', { name: 'Read aloud' })).toBeNull();
+    });
+  });
+
+  describe('Hindi', () => {
+    afterEach(clearSavedLanguage);
+
+    it('shows the chat in Hindi when Hindi is saved', async () => {
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      await renderInLanguage(<ChatPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'AI हेल्थ कोच' })).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'अपने AI हेल्थ कोच को मैसेज करें' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'मैसेज भेजें' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'मेरे हाल के नतीजे मेरे बारे में क्या बताते हैं?' })).toBeInTheDocument();
+    });
+
+    it('listens in Hindi when Hindi is chosen', async () => {
+      mockUseSpeechInput.mockReturnValue(speechInput({ supported: true }));
+      mockUseChatHistory.mockReturnValue(historyWith([]));
+      await renderInLanguage(<ChatPage />, 'hi');
+
+      expect(mockUseSpeechInput).toHaveBeenLastCalledWith(expect.objectContaining({ language: 'hi' }));
+      expect(screen.getByRole('button', { name: 'बोलकर मैसेज लिखें' })).toBeInTheDocument();
+    });
+
+    it('switches the chat to Hindi from the header switch', async () => {
+      mockUseChatHistory.mockReturnValue(historyWith([USER_MESSAGE, ASSISTANT_MESSAGE]));
+      await renderInLanguage(
+        <>
+          <LanguageSwitch />
+          <ChatPage />
+        </>,
+        'en',
+      );
+
+      await userEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+
+      expect(screen.getByRole('heading', { name: 'AI हेल्थ कोच' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'जवाब कॉपी करें' })).toBeInTheDocument();
     });
   });
 

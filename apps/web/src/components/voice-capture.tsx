@@ -5,6 +5,8 @@ import { Mic, RotateCcw, Square, Volume2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { MediaErrorState } from '@/components/media-error-state';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
 import { cn } from '@/lib/utils';
 import { classifyMicLevel, rmsFromTimeDomain, type MicLevelResult } from '@/lib/media/mic-level';
 import { microphoneErrorMessage, requestMicrophoneStream, type MediaAccessError } from '@/lib/media/user-media';
@@ -16,23 +18,9 @@ interface Props {
 }
 
 const MAX_DURATION_SECONDS = 30;
-const READING_PASSAGE =
-  '"The sun was warm on my face this morning, and I felt ready to take on the day. ' +
-  'I made a cup of tea, checked in with a friend, and got started on my plans."';
 
 const RECORDER_MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
 
-/** The pre-recording briefing, shown as text and spoken in the same order. Each
- * line is spoken as its own utterance so the on-screen list can highlight
- * whichever one is being read out. */
-const INSTRUCTIONS = [
-  'Find a quiet spot and hold your device about an arm’s length away.',
-  'Speak louder than usual, and pronounce each word clearly.',
-  'Read the whole passage at your normal pace — don’t rush it.',
-] as const;
-
-/** Spoken immediately before recording starts. */
-const GO_LINE = 'Recording now — start reading.';
 
 /** Level meter cadence. Fast enough to feel live, slow enough to be cheap. */
 const LEVEL_INTERVAL_MS = 100;
@@ -80,7 +68,9 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [level, setLevel] = useState<MicLevelResult>(NO_LEVEL);
   /** Worst level problem seen while recording, for the review screen. */
-  const [levelWarning, setLevelWarning] = useState<string | null>(null);
+  const [levelWarning, setLevelWarning] = useState<'quiet' | 'loud' | null>(null);
+
+  const t = useMessages(assessmentsMessages).voice;
 
   const voice = useSpeechCue();
 
@@ -195,9 +185,9 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
       // Only report a level problem that dominated the recording.
       const { frames, quiet, loud } = levelTallyRef.current;
       if (frames > 0 && quiet / frames >= SUSTAINED_LEVEL_SHARE) {
-        setLevelWarning('Your voice came through quietly');
+        setLevelWarning('quiet');
       } else if (frames > 0 && loud / frames >= SUSTAINED_LEVEL_SHARE) {
-        setLevelWarning('Your voice was loud enough to distort');
+        setLevelWarning('loud');
       }
       setFlow('review');
     };
@@ -221,17 +211,19 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
    * the speaker, so recording during them would capture our own voice. */
   const runBriefing = useCallback(async () => {
     setFlow('briefing');
-    for (let i = 0; i < INSTRUCTIONS.length; i += 1) {
+    // The briefing is spoken line by line in the display language (useSpeechCue
+    // picks a voice for it), so the on-screen list can highlight the line being read.
+    for (let i = 0; i < t.instructions.length; i += 1) {
       if (cancelledRef.current) return;
       setSpokenLine(i);
-      await voice.sayAndWait(INSTRUCTIONS[i]);
+      await voice.sayAndWait(t.instructions[i]);
     }
     if (cancelledRef.current) return;
     setSpokenLine(-1);
-    await voice.sayAndWait(GO_LINE);
+    await voice.sayAndWait(t.goLine);
     if (cancelledRef.current) return;
     beginRecording();
-  }, [voice, beginRecording]);
+  }, [voice, beginRecording, t]);
 
   /** The one required user gesture: unlocks TTS, then runs the briefing. */
   const handleBegin = useCallback(() => {
@@ -269,21 +261,21 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
   if (flow === 'review' && recordedBlob && previewUrl) {
     return (
       <div className="flex flex-col items-center gap-4">
-        <p className="max-w-sm text-center text-sm text-muted-foreground">Listen back before submitting:</p>
+        <p className="max-w-sm text-center text-sm text-muted-foreground">{t.listenBack}</p>
         <audio src={previewUrl} controls className="w-full max-w-sm" />
 
         {levelWarning ? (
           <p className="max-w-sm text-center text-sm text-status-warning">
-            {levelWarning}. Retake if it sounds unclear.
+            {t.retakeIfUnclear(t.levelWarning[levelWarning])}
           </p>
         ) : null}
 
         <div className="flex gap-2">
           <Button variant="outline" disabled={isSubmitting} onClick={handleRetake}>
-            <RotateCcw className="size-4" /> Retake
+            <RotateCcw className="size-4" /> {t.retake}
           </Button>
           <Button disabled={isSubmitting} onClick={() => onCapture(recordedBlob)}>
-            {isSubmitting ? 'Uploading…' : 'Use this recording'}
+            {isSubmitting ? t.uploading : t.useRecording}
           </Button>
         </div>
       </div>
@@ -293,26 +285,26 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
   const briefing = flow === 'briefing';
   const recording = flow === 'recording';
   // Only nag about level once there's something to say and we're recording.
-  const levelHint = recording ? level.hint : null;
+  const levelHint = recording && level.hint && level.verdict !== 'good' ? t.levelHints[level.verdict] : null;
 
   const statusText = !micReady
-    ? 'Starting microphone…'
+    ? t.startingMic
     : flow === 'idle'
-      ? 'Tap below — I’ll read out the instructions first.'
+      ? t.tapBelow
       : briefing
-        ? 'Listen to the instructions…'
+        ? t.listening
         : levelHint
           ? levelHint
-          : `Recording… ${elapsedSeconds}s / ${MAX_DURATION_SECONDS}s`;
+          : t.recording(elapsedSeconds, MAX_DURATION_SECONDS);
 
   return (
     <div className="flex flex-col items-center gap-4">
       {/* Instructions — always visible as text, highlighted line-by-line while
           being spoken, so this works with the sound off too. */}
       <div className="w-full max-w-sm rounded-xl border bg-muted/50 px-4 py-3">
-        <p className="text-sm font-medium">Before you start</p>
+        <p className="text-sm font-medium">{t.beforeYouStart}</p>
         <ul className="mt-2 flex flex-col gap-1.5">
-          {INSTRUCTIONS.map((line, index) => (
+          {t.instructions.map((line, index) => (
             <li
               key={line}
               className={cn(
@@ -328,8 +320,8 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
       </div>
 
       <div className="w-full max-w-sm rounded-xl border bg-muted/50 px-4 py-3 text-center text-sm italic">
-        Read the passage below out loud:
-        <p className="mt-2 not-italic">{READING_PASSAGE}</p>
+        {t.readPassage}
+        <p className="mt-2 not-italic">{t.passage}</p>
       </div>
 
       <div
@@ -357,7 +349,7 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
           <div
             className="h-2 w-full overflow-hidden rounded-full bg-muted"
             role="meter"
-            aria-label="Microphone level"
+            aria-label={t.meterLabel}
             aria-valuenow={Math.round(level.meter * 100)}
             aria-valuemin={0}
             aria-valuemax={100}
@@ -384,15 +376,15 @@ export function VoiceCapture({ isSubmitting, onCapture }: Props) {
 
       {flow === 'idle' ? (
         <Button disabled={!micReady} onClick={handleBegin}>
-          <Volume2 className="size-4" /> {micReady ? 'Play instructions & start' : 'Preparing…'}
+          <Volume2 className="size-4" /> {micReady ? t.playAndStart : t.preparing}
         </Button>
       ) : briefing ? (
         <Button variant="outline" onClick={handleSkipBriefing}>
-          Skip to recording
+          {t.skip}
         </Button>
       ) : (
         <Button variant="destructive" onClick={handleStop}>
-          <Square className="size-4" /> Stop recording
+          <Square className="size-4" /> {t.stop}
         </Button>
       )}
     </div>

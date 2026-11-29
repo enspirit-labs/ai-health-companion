@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 
 import { useDashboardStreak } from '@/lib/dashboard/use-dashboard';
 import { StreakCard } from './streak-card';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 jest.mock('@/lib/dashboard/use-dashboard', () => ({
   useDashboardStreak: jest.fn(),
@@ -181,5 +182,27 @@ describe('StreakCard', () => {
     expect(screen.getByText(/41 active days in total/i)).toBeInTheDocument();
     expect(screen.queryByText(/start today/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/lost|missed|broke/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('StreakCard in Hindi', () => {
+  afterEach(() => clearSavedLanguage());
+
+  it('shows the title, badge, counts, milestones and check-in button in Hindi', async () => {
+    mockUseDashboardStreak.mockReturnValue({
+      isLoading: false,
+      isError: false,
+      data: { currentStreak: 1, completedToday: false, goalDays: 30, totalActiveDays: 4, lapsed: false },
+      refetch: jest.fn(),
+    });
+    await renderInLanguage(<StreakCard />, 'hi');
+    expect(screen.getByText('रोज़ की स्ट्रीक')).toBeInTheDocument();
+    expect(screen.getByText('ऐसे ही चलते रहें')).toBeInTheDocument();
+    expect(screen.getByText('दिन लगातार')).toBeInTheDocument();
+    expect(screen.getByText('कुल 4 दिन एक्टिव रहे')).toBeInTheDocument();
+    expect(screen.getByText('स्टार तक बस 2 दिन और')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'स्टार तक 3 में से 1 दिन पूरे' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /आज का चेक-इन/ })).toHaveAttribute('href', '/assessments/daily-pulse');
+    expect(screen.queryByText(/Daily streak|Keep it going/)).not.toBeInTheDocument();
   });
 });

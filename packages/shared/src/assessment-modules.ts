@@ -6,6 +6,7 @@ export const ASSESSMENT_MODULE_IDS = [
   'VOCAL',
   'MENTAL_COGNITIVE',
   'LIFESTYLE',
+  'VITALS',
 ] as const;
 
 export type AssessmentModuleId = (typeof ASSESSMENT_MODULE_IDS)[number];
@@ -18,10 +19,11 @@ export interface AssessmentModule {
 }
 
 /**
- * Groups the 14 assessment types into the 5 modules documented in
+ * Groups the 15 assessment types into the 6 modules (the first 5 documented in
  * https://enspirit.atlassian.net/wiki/spaces/ALPHA/pages/1840382012 — order here
  * is the display order on the Assessments page, and matches that doc's table
- * order rather than ASSESSMENT_TYPES' declaration order.
+ * order rather than ASSESSMENT_TYPES' declaration order; Vitals was added by
+ * and isn't in that doc yet).
  */
 export const ASSESSMENT_MODULES: readonly AssessmentModule[] = [
   {
@@ -53,5 +55,11 @@ export const ASSESSMENT_MODULES: readonly AssessmentModule[] = [
     label: 'Lifestyle',
     description: 'A quick questionnaire about daily habits.',
     types: ['LIFESTYLE'],
+  },
+  {
+    id: 'VITALS',
+    label: 'Vitals',
+    description: 'A 60-second face scan, measured on your device. No video leaves your phone.',
+    types: ['VITALS'],
   },
 ] as const;

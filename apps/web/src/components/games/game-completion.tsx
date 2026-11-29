@@ -7,6 +7,8 @@ import { DotLottie, DotLottieReact } from '@lottiefiles/dotlottie-react';
 
 import { Button } from '@/components/ui/button';
 import { useDashboardStreak } from '@/lib/dashboard/use-dashboard';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 import { formatDuration } from './game-shell';
 
 interface Stat {
@@ -38,6 +40,7 @@ export function GameCompletion({
   extraStats = [],
 }: GameCompletionProps) {
   const streak = useDashboardStreak();
+  const m = useMessages(gamesMessages).completion;
   const [playingConfetti, setPlayingConfetti] = useState(true);
   const playCountRef = useRef(0);
 
@@ -54,9 +57,9 @@ export function GameCompletion({
   }, []);
 
   const stats: Stat[] = [
-    { label: 'Time', value: formatDuration(elapsedMs) },
+    { label: m.time, value: formatDuration(elapsedMs) },
     ...extraStats,
-    { label: 'Hints used', value: String(hintsUsed) },
+    { label: m.hintsUsed, value: String(hintsUsed) },
   ];
 
   return (
@@ -89,7 +92,7 @@ export function GameCompletion({
         <dl className="flex w-full items-stretch justify-center gap-2">
           {stats.map((stat) => (
             <div key={stat.label} className="flex-1 rounded-xl border bg-background/70 px-2 py-3">
-              <dt className="text-[11px] text-muted-foreground">{stat.label}</dt>
+              <dt className="text-[13px] text-muted-foreground">{stat.label}</dt>
               <dd className="text-base font-semibold tabular-nums">{stat.value}</dd>
             </div>
           ))}
@@ -106,9 +109,9 @@ export function GameCompletion({
             <Flame className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>
               <span className="font-medium">
-                {streak.data.currentStreak} day{streak.data.currentStreak === 1 ? '' : 's'} in a row
+                {m.daysInARow(streak.data.currentStreak)}
               </span>{' '}
-              <span className="text-muted-foreground">— come back tomorrow to keep it alive.</span>
+              <span className="text-muted-foreground">{m.comeBack}</span>
             </span>
           </p>
         ) : null}
@@ -116,12 +119,12 @@ export function GameCompletion({
         {hintsUsed === 0 ? (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Lightbulb className="size-3.5" aria-hidden="true" />
-            Solved without a single hint.
+            {m.noHints}
           </p>
         ) : null}
 
         <Button asChild className="mt-1 w-full sm:w-auto">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href="/dashboard">{m.backToDashboard}</Link>
         </Button>
       </div>
     </div>

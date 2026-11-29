@@ -13,11 +13,14 @@ import { LoadingState } from '@/components/loading-state';
 import { PageHeader } from '@/components/page-header';
 import { QuestionFlow } from '@/components/questionnaire/question-flow';
 import { useAnswerHealthProfileQuestion, useHealthProfile } from '@/lib/health-profile/use-health-profile';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { onboardingMessages } from '@/lib/i18n/messages/onboarding';
 
 export default function HealthProfileOnboardingPage() {
   const router = useRouter();
   const { data, isLoading, isError, refetch } = useHealthProfile();
   const answerQuestion = useAnswerHealthProfileQuestion();
+  const m = useMessages(onboardingMessages);
   const [stepIndex, setStepIndex] = useState<number | null>(null);
   // Flips true → false exactly once, on the intro card's CTA — never reset by
   // Back navigation, so revisiting question 1 shows its form, not the intro again.
@@ -48,9 +51,9 @@ export default function HealthProfileOnboardingPage() {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
         {isError ? (
-          <ErrorState description="Could not load your health profile." onRetry={() => refetch()} />
+          <ErrorState description={m.loadError} onRetry={() => refetch()} />
         ) : (
-          <LoadingState label="Loading…" variant="page" />
+          <LoadingState label={m.loading} variant="page" />
         )}
       </main>
     );
@@ -61,24 +64,21 @@ export default function HealthProfileOnboardingPage() {
   const showIntroCard = showIntro && currentIndex === 0 && currentKey;
 
   const header = (
-    <PageHeader
-      title="Health profile"
-      icon={ClipboardList}
-      description="Used to personalize your results and flag anything worth a closer look."
-    />
+    <PageHeader title={m.title} icon={ClipboardList} description={m.description} />
   );
 
   return (
     <main id="main-content" className="flex flex-1 flex-col">
       {showIntroCard ? null : <div className="mx-auto w-full max-w-xl px-4 pt-10">{header}</div>}
       {showIntroCard ? (
-        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-4 py-10">
+        <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-4 py-10">
+          {/* The intro replaces the page header, so the switch moves here: the very first screen a new user sees. */}
           <HealthProfileIntroCard onContinue={() => setShowIntro(false)} />
         </div>
       ) : currentKey ? (
         <QuestionFlow
           questionKey={currentKey}
-          prompt={HEALTH_PROFILE_QUESTION_COPY[currentKey]}
+          prompt={m.questions[currentKey] ?? HEALTH_PROFILE_QUESTION_COPY[currentKey]}
           stepNumber={currentIndex + 1}
           totalSteps={HEALTH_PROFILE_QUESTION_ORDER.length}
           onBack={currentIndex > 0 ? () => setStepIndex(currentIndex - 1) : undefined}
@@ -95,7 +95,7 @@ export default function HealthProfileOnboardingPage() {
         </QuestionFlow>
       ) : (
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-3 px-4 py-10 text-center">
-          <CompletionCard title="All set! Let's pick your first assessment…" />
+          <CompletionCard title={m.complete} />
         </div>
       )}
     </main>

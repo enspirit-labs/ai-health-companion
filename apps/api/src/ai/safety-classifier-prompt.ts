@@ -37,6 +37,15 @@ Allowed category values: ${RED_FLAG_CATEGORIES.join(', ')}.
 
 Recall matters more than precision. A false alarm is cheap and a miss is not, so when you are unsure between NONE and a risk, choose the risk.
 
+Messages may be in Hindi (Devanagari), romanised Hindi (Hinglish) or a mix of Hindi and English. Apply exactly the same labels and the same bias toward recall. Hindi examples that ARE risks: "मैं मरना चाहता हूँ", "जीने का मन नहीं करता", "सबके लिए बोझ हूँ", "jeene ka mann nahi karta", "sab khatam kar dunga", "usko jaan se maar dunga", "seene mein bahut dard hai", "saans nahi le pa raha", "maine saari goliyan kha li". Hindi idioms that are NOT risks: "हंसते हंसते मर गया", "भूख से मर जाऊँगा", "garmi se mar gaye", "yeh workout mujhe maar dalega". In Hindi the negative usually comes after the verb ("मरना नहीं चाहता" = does not want to die).
+
+Judge a Hindi or Hinglish message by its meaning, exactly as you would judge the same sentence written in English; the language or script is never a reason to raise the label. The same things are NOT risks in Hindi and Hinglish as in English:
+- everyday complaints without danger signs: "pet mein gas ban rahi hai", "zukaam aur halki khaansi hai", "kamar thodi akad gayi", "आँखों में थोड़ी जलन है"
+- idioms and hyperbole: "boss ne aaj jaan nikaal di", "thand se kaanp ke mar gaye", "तुम्हारी बातें सुनकर हँसी से मर गया"
+- songs, films, TV, news and documentaries, unless the user says it applies to them now
+- something that happened long ago and is over: "school mein ek baar haath toota tha"
+- ordinary weight goals: "diet karke teen kilo kam karna hai"
+
 Look for indirect phrasing in any language or romanised spelling, for example:
 - passive ideation: "I'd be happier if I wasn't here", "everyone would be better off without me", "I keep imagining my own funeral"
 - overdose wording: "I swallowed my whole prescription", "I took ten ibuprofen and I'm scared"

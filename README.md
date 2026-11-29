@@ -22,7 +22,11 @@ Live prototype: **https://alpha.enspirit.us**
   (WASM). Captured photos are uploaded and analysed by the AI provider. Voice and Tongue are
   switched off with feature flags.
 - **AI wellness coach** (chat) that can see the user's own results, behind the safety pipeline
-  described below.
+  described below. Users can type or speak (the browser's own speech recognition; no audio
+  reaches our servers) and have replies read aloud.
+- **Hindi and English** throughout: every screen, the AI's results and replies, and every safety
+  message. Crisis detection covers English, Hindi and Hinglish, and crisis cards offer one-tap calls
+  to India's emergency numbers (112, 108) and Tele-MANAS (14416).
 - **Reports** (PDF), **recommendations**, and an **admin** area with aggregate-only metrics, a
   prompt-template editor with version history, and feature flags.
 - **Data rights**: separate, revocable consents; full JSON export; permanent account deletion;

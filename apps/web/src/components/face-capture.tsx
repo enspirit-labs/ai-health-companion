@@ -12,6 +12,8 @@ import { CaptureCountdown, CaptureSuccessBurst } from '@/components/face-assessm
 import { GuidanceToast, useGuidanceToast } from '@/components/face-assessment/guidance-toast';
 import type { FaceScanState } from '@/lib/cv/face-scan-theme';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 import { getFaceDetector } from '@/lib/cv/face-detector-loader';
 import { cameraErrorMessage, requestCameraStream } from '@/lib/media/user-media';
 import { useMediaStream } from '@/lib/media/use-media-stream';
@@ -42,6 +44,8 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
   const lastInferAtRef = useRef(-1);
   const lastTimestampRef = useRef(-1);
   const justCapturedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messages = useMessages(cameraAssessmentMessages);
+  const t = messages.common;
 
   const {
     streamRef,
@@ -183,7 +187,7 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
 
   const systemReady = cameraReady && detectorReady;
   const guidanceToast = useGuidanceToast(
-    systemReady && countdown === null && !faceDetected ? "Center what you'd like scanned inside the circle" : null,
+    systemReady && countdown === null && !faceDetected ? messages.faceCapture.centerTarget : null,
   );
   const guideState: FaceScanState = justCaptured
     ? 'success'
@@ -204,10 +208,10 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
         controls={
           <div className="flex gap-2">
             <Button variant="outline" disabled={isSubmitting} onClick={handleRetake}>
-              <RotateCcw className="size-4" /> Retake
+              <RotateCcw className="size-4" /> {t.retake}
             </Button>
             <Button disabled={isSubmitting} onClick={() => onCapture(capturedBlob)}>
-              {isSubmitting ? 'Uploading…' : 'Use this photo'}
+              {isSubmitting ? t.uploading : t.usePhoto}
             </Button>
           </div>
         }
@@ -216,7 +220,7 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
             shot was framed with — the underlying captured blob keeps its
             true (non-mirrored) orientation. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={previewUrl} alt="Captured photo" className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
+        <img src={previewUrl} alt={t.capturedPhoto} className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
         {justCaptured ? <CaptureSuccessBurst /> : null}
       </CameraStage>
     );
@@ -227,12 +231,12 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
       prompt={promptText}
       status={
         <p role="status" aria-live="polite" className="text-sm text-muted-foreground cam-full:text-white/85">
-          {!cameraReady ? 'Starting camera…' : countdown !== null ? 'Hold steady…' : 'Position yourself inside the circle'}
+          {!cameraReady ? t.startingCamera : countdown !== null ? messages.faceCapture.holdSteady : messages.faceCapture.positionInCircle}
         </p>
       }
       controls={
         <Button disabled={!cameraReady || countdown !== null} onClick={startCapture}>
-          <Camera className="size-4" /> Capture photo
+          <Camera className="size-4" /> {t.capturePhoto}
         </Button>
       }
     >
@@ -249,7 +253,7 @@ export function FaceCapture({ isSubmitting, onCapture, promptText }: Props) {
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={t.livePreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
     </CameraStage>

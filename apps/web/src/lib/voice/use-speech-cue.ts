@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 
+import { LANGUAGE_CONFIG } from '@/lib/i18n/language';
+import { isLanguageResolved, useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { movementTestMessages } from '@/lib/i18n/messages/movement-tests';
+
 /**
  * Spoken-cue helper for guided camera flows (e.g. the squats setup guidance).
  * Handles the three things browser speechSynthesis makes fiddly:
- *  - picking a clear FEMALE English voice (async voice-list loading),
+ *  - picking a voice for the display language — a clear FEMALE voice for
+ *    English — (async voice-list loading),
  *  - the user-gesture requirement (must be primed from a click),
  *  - not spamming: a cue must persist briefly before it speaks, and the same
  *    cue won't repeat within a cooldown.
@@ -31,17 +36,31 @@ function speechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
 }
 
-function pickFemaleVoice(): SpeechSynthesisVoice | null {
+/**
+ * Picks a voice for `speechTag` (e.g. "hi-IN"). English keeps its clear-female
+ * preference across every English voice. Other languages prefer an exact tag
+ * match, then any voice of the language, then none — the browser default for
+ * `utterance.lang` — rather than an English voice reading another script.
+ */
+function pickVoice(speechTag: string): SpeechSynthesisVoice | null {
   if (!speechSupported()) return null;
   const voices = window.speechSynthesis.getVoices();
   if (!voices.length) return null;
-  const english = voices.filter((v) => v.lang?.toLowerCase().startsWith('en'));
-  const pool = english.length ? english : voices;
-  for (const hint of FEMALE_VOICE_HINTS) {
-    const match = pool.find((v) => v.name.toLowerCase().includes(hint));
-    if (match) return match;
+  const tag = speechTag.toLowerCase();
+  const base = tag.split('-')[0];
+  const langOf = (v: SpeechSynthesisVoice) => (v.lang ?? '').toLowerCase().replace('_', '-');
+  const sameLanguage = voices.filter((v) => langOf(v).split('-')[0] === base);
+
+  if (base === 'en') {
+    const pool = sameLanguage.length ? sameLanguage : voices;
+    for (const hint of FEMALE_VOICE_HINTS) {
+      const match = pool.find((v) => v.name.toLowerCase().includes(hint));
+      if (match) return match;
+    }
+    return pool[0] ?? null;
   }
-  return pool[0] ?? null;
+
+  return sameLanguage.find((v) => langOf(v) === tag) ?? sameLanguage[0] ?? null;
 }
 
 export interface SpeechCueController {
@@ -68,6 +87,13 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
   const debounceMs = options?.debounceMs ?? 700;
   const cooldownMs = options?.cooldownMs ?? 5000;
 
+  // Speak in the display language. Held in refs so the stable callbacks below
+  // (called from rAF loops) always use the current language.
+  const speechTag = LANGUAGE_CONFIG[useLanguage().language].speechTag;
+  const primerText = useMessages(movementTestMessages).speechCue.primer;
+  const speechTagRef = useRef(speechTag);
+  const primerTextRef = useRef(primerText);
+
   const enabledRef = useRef(false);
   const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const pendingRef = useRef<{ key: string; since: number } | null>(null);
@@ -84,12 +110,12 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
   // Builds an utterance with the shared voice/rate/pitch settings.
   const buildUtterance = useCallback((text: string) => {
     const u = new SpeechSynthesisUtterance(text);
-    const v = voiceRef.current ?? pickFemaleVoice();
+    const v = voiceRef.current ?? pickVoice(speechTagRef.current);
     if (v) {
       u.voice = v;
       u.lang = v.lang;
     } else {
-      u.lang = 'en-US';
+      u.lang = speechTagRef.current;
     }
     u.rate = 1;
     u.pitch = 1.1;
@@ -97,17 +123,22 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
     return u;
   }, []);
 
-  // Load the preferred voice as soon as the list is available (it populates
-  // asynchronously in Chrome/Edge).
   useEffect(() => {
+    primerTextRef.current = primerText;
+  }, [primerText]);
+
+  // Load the preferred voice as soon as the list is available (it populates
+  // asynchronously in Chrome/Edge), and again whenever the language changes.
+  useEffect(() => {
+    speechTagRef.current = speechTag;
     if (!speechSupported()) return;
     const load = () => {
-      voiceRef.current = pickFemaleVoice();
+      voiceRef.current = pickVoice(speechTag);
     };
     load();
     window.speechSynthesis.addEventListener('voiceschanged', load);
     return () => window.speechSynthesis.removeEventListener('voiceschanged', load);
-  }, []);
+  }, [speechTag]);
 
   const speak = useCallback(
     (text: string) => {
@@ -124,7 +155,7 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
   const enable = useCallback(() => {
     if (!speechSupported()) return;
     enabledRef.current = true;
-    voiceRef.current = pickFemaleVoice();
+    voiceRef.current = pickVoice(speechTagRef.current);
     // The primer both satisfies the gesture requirement and forces the voice
     // list to load, so later loop-fired cues actually play. Callers may prime
     // more than once — on mount, then again on the first real gesture, because
@@ -133,7 +164,7 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
     // an utterance genuinely starts, so a blocked attempt still retries but a
     // successful one never says "Voice guidance on" twice.
     if (primedRef.current) return;
-    const u = buildUtterance('Voice guidance on');
+    const u = buildUtterance(primerTextRef.current);
     u.onstart = () => {
       primedRef.current = true;
     };
@@ -144,7 +175,7 @@ export function useSpeechCue(options?: { debounceMs?: number; cooldownMs?: numbe
 
   const cue = useCallback(
     (key: string, text: string) => {
-      if (!enabledRef.current || !speechSupported()) return;
+      if (!enabledRef.current || !speechSupported() || !isLanguageResolved()) return;
       const now = performance.now();
       const pending = pendingRef.current;
       if (!pending || pending.key !== key) {

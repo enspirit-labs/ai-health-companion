@@ -197,12 +197,12 @@ describe('DashboardService', () => {
   });
 
   describe('getUpcomingAssessments', () => {
-    it('returns all 14 types when nothing is completed', async () => {
+    it('returns all 15 types when nothing is completed', async () => {
       prisma.assessment.findMany.mockResolvedValue([]);
 
       const result = await service.getUpcomingAssessments('user-1');
 
-      expect(result).toHaveLength(14);
+      expect(result).toHaveLength(15);
     });
 
     it('excludes types that already have a completed FULL assessment', async () => {
@@ -212,7 +212,7 @@ describe('DashboardService', () => {
 
       expect(result).not.toContain('FACE');
       expect(result).not.toContain('EYE');
-      expect(result).toHaveLength(12);
+      expect(result).toHaveLength(13);
     });
 
     it('scopes the completed-lookup query to mode: FULL, so a Daily Pulse completion never counts', async () => {
@@ -469,6 +469,7 @@ describe('DashboardService', () => {
         { type: 'MEMORY', completedAt: new Date('2026-01-09T00:00:00.000Z') },
         { type: 'SQUATS', completedAt: new Date('2026-01-10T00:00:00.000Z') },
         { type: 'LIFESTYLE', completedAt: new Date('2026-01-11T00:00:00.000Z') },
+        { type: 'VITALS', completedAt: new Date('2026-01-12T00:00:00.000Z') },
       ];
       prisma.assessment.findMany.mockResolvedValue(completions);
 
@@ -482,7 +483,7 @@ describe('DashboardService', () => {
     it('rotates the recommendation as the day-of-year index changes, over the same staleness ranking', async () => {
       // Every candidate has been completed — EYE/SKIN/TONGUE deliberately the
       // oldest, so the rotation pool is deterministically just those 3.
-      const recentTypes = ['FACE', 'TEETH', 'VOICE', 'WALKING', 'POSTURE', 'HAND_COORDINATION', 'MEMORY', 'SQUATS', 'LIFESTYLE', 'HAIR'];
+      const recentTypes = ['FACE', 'TEETH', 'VOICE', 'WALKING', 'POSTURE', 'HAND_COORDINATION', 'MEMORY', 'SQUATS', 'LIFESTYLE', 'HAIR', 'VITALS'];
       const completions = [
         { type: 'EYE', completedAt: new Date('2020-01-01T00:00:00.000Z') },
         { type: 'SKIN', completedAt: new Date('2021-01-01T00:00:00.000Z') },
@@ -588,6 +589,22 @@ describe('DashboardService', () => {
         if (result.kind !== 'GAME') throw new Error('expected GAME');
         expect(result.game.type).toBe('PINPOINT');
         expect(aiProvider.generatePulseGame).toHaveBeenCalled();
+      });
+
+      it('asks for a Hindi PINPOINT game when the request language is Hindi', async () => {
+        prisma.assessment.findMany.mockResolvedValue([{ id: 'pulse-1', completedAt: new Date() }]);
+        prisma.questionnaireAnswer.findMany.mockResolvedValue(STRESSED_ANSWER_ROWS);
+        aiProvider.generatePulseGame.mockResolvedValue({
+          theme: 'चाय के प्रकार',
+          clues: ['मसाला', 'अदरक', 'इलायची'],
+          acceptedAnswers: ['Types of tea'],
+        });
+
+        const result = await service.getRecommendedAssessment('user-1', 'hi');
+
+        expect(aiProvider.generatePulseGame).toHaveBeenCalledWith(expect.objectContaining({ language: 'hi' }));
+        if (result.kind !== 'GAME' || result.game.type !== 'PINPOINT') throw new Error('expected PINPOINT');
+        expect(result.game.acceptedAnswers).toEqual(['Types of tea']);
       });
 
       it('keeps the guardrail and crisis rules when the active Pinpoint DB template omits them', async () => {

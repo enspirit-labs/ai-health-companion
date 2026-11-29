@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 interface Props {
   isSubmitting: boolean;
@@ -24,6 +26,7 @@ function labelForDeepestLevel(index: number): string {
 }
 
 export function ContrastSensitivityTest({ isSubmitting, onComplete }: Props) {
+  const t = useMessages(cameraAssessmentMessages).contrast;
   const [levelIndex, setLevelIndex] = useState(0);
   const [deepestCorrect, setDeepestCorrect] = useState(-1);
   const [guess, setGuess] = useState('');
@@ -48,9 +51,9 @@ export function ContrastSensitivityTest({ isSubmitting, onComplete }: Props) {
 
   return (
     <div className="flex flex-col items-center gap-4 rounded-2xl border px-6 py-8 text-center">
-      <p className="text-sm font-medium">Contrast sensitivity check</p>
+      <p className="text-sm font-medium">{t.title}</p>
       <p className="max-w-xs text-xs text-muted-foreground">
-        The letter below will get fainter each round. Type what you see for as long as you can.
+        {t.intro}
       </p>
       <div
         className="flex h-28 w-full max-w-xs items-center justify-center rounded-xl"
@@ -80,11 +83,11 @@ export function ContrastSensitivityTest({ isSubmitting, onComplete }: Props) {
           placeholder="A"
         />
         <Button type="submit" disabled={!guess.trim() || isSubmitting}>
-          Check
+          {t.check}
         </Button>
       </form>
       <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={() => handleAnswer(false)}>
-        Can&apos;t see it
+        {t.cantSee}
       </Button>
     </div>
   );

@@ -6,6 +6,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { toast } from 'sonner';
 
 import { ClientApiError } from '@/lib/api/client-fetch';
+import { LanguageProvider } from '@/lib/i18n/language-provider';
 
 // Module-level, not component state: every query in the app shares one
 // QueryCache, and several can reject with 401 in the same tick (the
@@ -73,7 +74,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>{children}</LanguageProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

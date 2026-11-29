@@ -9,21 +9,17 @@ import { RecommendationsCard } from '@/components/reports/recommendations-card';
 import { RiskLevelBadge } from '@/components/risk-level-badge';
 import { InlineWellnessDisclaimer } from '@/components/wellness-disclaimer';
 import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
 import { useReport } from '@/lib/reports/use-reports';
-import {
-  ASSESSMENT_LABELS,
-  SUPPORT_CARD_EMERGENCY,
-  SUPPORT_CARD_MESSAGE,
-  SUPPORT_CARD_OPTIONS,
-  SUPPORT_CARD_TITLE,
-} from '@aidoctor/shared';
 
-/** Fixed copy, never model-written — shown on every result. */
-export const RESULT_IS_NOT_A_HEALTH_CHECK = 'This result is a wellness estimate, not a health check.';
+/** Fixed copy, never model-written — shown on every result. English; see assessmentsMessages.result for each language. */
+export const RESULT_IS_NOT_A_HEALTH_CHECK = assessmentsMessages.en.result.notAHealthCheck;
 /** Fixed signposting for the top wellness-signal band ("Talk to someone").
  * Deliberately names no condition, calls nothing abnormal and quotes no
- * thresholds. */
-export const TOP_BAND_SIGNPOST = 'If something here worries you, talking to a healthcare professional may help.';
+ * thresholds. English; see assessmentsMessages.result for each language. */
+export const TOP_BAND_SIGNPOST = assessmentsMessages.en.result.topBandSignpost;
 
 /**
  * Same visual structure as a saved Report's sections (score, observations,
@@ -33,6 +29,8 @@ export const TOP_BAND_SIGNPOST = 'If something here worries you, talking to a he
  * into its own layout.
  */
 export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
+  const t = useMessages(assessmentsMessages).result;
+  const assessmentLabels = useMessages(wellnessLabelMessages).assessmentLabels;
   const Icon = ASSESSMENT_ICONS[result.type];
   const report = useReport(result.reportId ?? null);
   const isReportReady = report.data?.status === 'READY';
@@ -45,8 +43,8 @@ export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
           <div className="flex items-start gap-2.5">
             <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
             <div className="space-y-1.5">
-              <CardTitle>{ASSESSMENT_LABELS[result.type]} result</CardTitle>
-              <CardDescription>Completed {new Date(result.completedAt).toLocaleString()}</CardDescription>
+              <CardTitle>{t.title(assessmentLabels[result.type])}</CardTitle>
+              <CardDescription>{t.completed(result.completedAt)}</CardDescription>
             </div>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
@@ -56,18 +54,23 @@ export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
               <>
                 <p className="text-5xl font-semibold tabular-nums">{Math.round(result.score)}</p>
                 <RiskLevelBadge riskLevel={result.riskLevel} />
-                <p className="text-xs text-muted-foreground">{result.confidence}% confidence</p>
+                <p className="text-xs text-muted-foreground">{t.confidence(result.confidence)}</p>
               </>
             )}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">{RESULT_IS_NOT_A_HEALTH_CHECK}</p>
+          <p className="text-sm text-muted-foreground">{t.notAHealthCheck}</p>
+          {result.explanationUnavailable ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t.explanationUnavailable}
+            </p>
+          ) : null}
           {showSupportCard ? <SupportCard /> : null}
           {result.riskLevel === 'HIGH' && !showSupportCard ? (
             <p role="note" className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
               <MessageCircleHeart className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-              {TOP_BAND_SIGNPOST}
+              {t.topBandSignpost}
             </p>
           ) : null}
           {isReportReady ? (
@@ -75,7 +78,7 @@ export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
               {report.data?.summary ? <p className="text-sm">{report.data.summary}</p> : null}
               <Button asChild variant="outline" size="sm">
                 <a href={`/api/reports/${result.reportId}/pdf`} download>
-                  <Download className="size-4" /> Download PDF
+                  <Download className="size-4" /> {t.downloadPdf}
                 </a>
               </Button>
             </>
@@ -86,7 +89,7 @@ export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
       {result.observations.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Observations</CardTitle>
+            <CardTitle className="text-base">{t.observations}</CardTitle>
           </CardHeader>
           <CardContent>
             <ObservationsList observations={result.observations} />
@@ -103,19 +106,20 @@ export function AssessmentResultCard({ result }: { result: AssessmentResult }) {
 
 /** Fixed copy from @aidoctor/shared, never model-written; needs clinician review. */
 function SupportCard() {
+  const { title, message, options, emergency } = useMessages(assessmentsMessages).result.supportCard;
   return (
-    <section role="status" aria-label={SUPPORT_CARD_TITLE} className="space-y-3 rounded-lg bg-muted p-4 text-sm">
+    <section role="status" aria-label={title} className="space-y-3 rounded-lg bg-muted p-4 text-sm">
       <h3 className="flex items-center gap-2 font-medium">
         <MessageCircleHeart className="size-4 shrink-0 text-primary" aria-hidden="true" />
-        {SUPPORT_CARD_TITLE}
+        {title}
       </h3>
-      <p>{SUPPORT_CARD_MESSAGE}</p>
+      <p>{message}</p>
       <ul className="list-disc space-y-1 pl-5">
-        {SUPPORT_CARD_OPTIONS.map((option) => (
+        {options.map((option) => (
           <li key={option}>{option}</li>
         ))}
       </ul>
-      <p>{SUPPORT_CARD_EMERGENCY}</p>
+      <p>{emergency}</p>
     </section>
   );
 }

@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { ASSESSMENT_LABELS } from '@aidoctor/shared';
 import type { AssessmentHistoryItem } from '@aidoctor/shared';
 import { ClipboardList, RotateCcw } from 'lucide-react';
 
@@ -8,10 +7,15 @@ import { EmptyState } from '@/components/empty-state';
 import { RiskLevelBadge } from '@/components/risk-level-badge';
 import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
 import { slugFromAssessmentType } from '@/lib/assessments/type-slug';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
 
 export function AssessmentHistoryList({ items }: { items: AssessmentHistoryItem[] }) {
+  const t = useMessages(dashboardMessages).history;
+  const labels = useMessages(wellnessLabelMessages);
   if (items.length === 0) {
-    return <EmptyState icon={ClipboardList} message="No completed assessments yet." />;
+    return <EmptyState icon={ClipboardList} message={t.empty} />;
   }
 
   return (
@@ -22,7 +26,7 @@ export function AssessmentHistoryList({ items }: { items: AssessmentHistoryItem[
         // identical "Mental Wellness Questionnaire" rows — label and link a
         // PULSE completion as its own, distinct thing instead.
         const isPulse = item.mode === 'PULSE';
-        const label = isPulse ? 'Daily Pulse check-in' : ASSESSMENT_LABELS[item.type];
+        const label = isPulse ? t.dailyPulse : labels.assessmentLabels[item.type];
         const retakeHref = isPulse ? '/assessments/daily-pulse' : `/assessments/${slugFromAssessmentType(item.type)}`;
         // Wrapping is the mobile base; one line from `sm` up.
         //
@@ -54,7 +58,7 @@ export function AssessmentHistoryList({ items }: { items: AssessmentHistoryItem[
                 {label}
               </p>
               <p className="truncate text-xs text-muted-foreground">
-                {item.completedAt ? new Date(item.completedAt).toLocaleDateString() : '—'}
+                {item.completedAt ? t.formatDate(item.completedAt) : '—'}
               </p>
             </div>
           </div>
@@ -65,7 +69,7 @@ export function AssessmentHistoryList({ items }: { items: AssessmentHistoryItem[
             {item.riskLevel ? <RiskLevelBadge riskLevel={item.riskLevel} /> : null}
             <Button asChild variant="outline" size="sm">
               <Link href={retakeHref}>
-                <RotateCcw className="size-3.5" /> Retake
+                <RotateCcw className="size-3.5" /> {t.retake}
               </Link>
             </Button>
           </div>

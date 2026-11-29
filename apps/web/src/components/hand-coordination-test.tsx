@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { movementTestMessages } from '@/lib/i18n/messages/movement-tests';
 import { scoreHandCoordinationRounds, type HandCoordinationResult, type RoundLogEntry } from '@/lib/hand-coordination/reaction-scoring';
 
 interface Props {
@@ -28,6 +30,7 @@ export function HandCoordinationTest({ isSubmitting, onComplete }: Props) {
   // captured at spawn time, read whichever way the round resolves (tap or timeout).
   const pendingDistanceRef = useRef<number | null>(null);
 
+  const m = useMessages(movementTestMessages).handCoordination;
   const [started, setStarted] = useState(false);
   const [round, setRound] = useState(0);
   const [targetPos, setTargetPos] = useState<{ x: number; y: number } | null>(null);
@@ -108,12 +111,9 @@ export function HandCoordinationTest({ isSubmitting, onComplete }: Props) {
   if (!started) {
     return (
       <div className="flex flex-col items-center gap-4 rounded-2xl border px-6 py-8 text-center">
-        <p className="text-sm font-medium">Hand coordination check</p>
-        <p className="max-w-xs text-xs text-muted-foreground">
-          A target will pop up in random spots — tap it as quickly as you can. The first {PRACTICE_ROUND_COUNT} rounds
-          are practice; your score is based on the {SCORED_ROUND_COUNT} rounds after that.
-        </p>
-        <Button onClick={() => setStarted(true)}>Start</Button>
+        <p className="text-sm font-medium">{m.title}</p>
+        <p className="max-w-xs text-xs text-muted-foreground">{m.intro(PRACTICE_ROUND_COUNT, SCORED_ROUND_COUNT)}</p>
+        <Button onClick={() => setStarted(true)}>{m.start}</Button>
       </div>
     );
   }
@@ -123,14 +123,13 @@ export function HandCoordinationTest({ isSubmitting, onComplete }: Props) {
   return (
     <div className="flex flex-col items-center gap-3">
       <p className="text-sm text-muted-foreground">
-        Round {Math.min(round + 1, ROUND_COUNT)} of {ROUND_COUNT}
-        {isPracticeRound ? ' (practice)' : ''}
+        {m.round(Math.min(round + 1, ROUND_COUNT), ROUND_COUNT, isPracticeRound)}
       </p>
       <div ref={areaRef} className="relative h-64 w-full max-w-sm overflow-hidden rounded-xl border bg-muted/30">
         {targetPos ? (
           <button
             type="button"
-            aria-label="Target"
+            aria-label={m.target}
             disabled={isSubmitting}
             onClick={handleTargetClick}
             className="absolute cursor-pointer rounded-full bg-primary transition-transform hover:scale-105 disabled:cursor-not-allowed"

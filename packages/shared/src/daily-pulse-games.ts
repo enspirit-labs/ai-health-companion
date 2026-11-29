@@ -42,6 +42,12 @@ export const PinpointContentSchema = z.object({
    * ordered hardest/most ambiguous first so each reveal narrows it down.
    */
   clues: z.array(z.string().min(1)).min(3).max(5),
+  /**
+   * Other correct ways to name the theme, e.g. the English and
+   * Hinglish forms of a Hindi theme, so a guess in any of them is recognised.
+   * Optional: games generated before this field existed have none.
+   */
+  acceptedAnswers: z.array(z.string().min(1)).max(6).optional(),
 });
 export type PinpointContent = z.infer<typeof PinpointContentSchema>;
 

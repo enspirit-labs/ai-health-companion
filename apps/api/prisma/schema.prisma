@@ -260,6 +260,7 @@ enum AssessmentType {
   SQUATS
   MENTAL_WELLNESS
   LIFESTYLE
+  VITALS
 }
 
 enum AssessmentStatus {
