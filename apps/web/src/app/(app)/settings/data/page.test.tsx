@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useDeleteAccount, useExportData } from '@/lib/data-rights/use-data-rights';
@@ -78,5 +79,32 @@ describe('YourDataPage', () => {
     render(<YourDataPage />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete my data' }));
     expect(screen.getByText('That password is not correct')).toBeInTheDocument();
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('renders the headings and buttons in Hindi', async () => {
+      await renderInLanguage(<YourDataPage />, 'hi');
+
+      expect(screen.getByRole('heading', { level: 1, name: 'आपका डेटा' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'मेरा डेटा डाउनलोड करें' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'मेरा डेटा डाउनलोड करें' })).toBeEnabled();
+      expect(screen.getByRole('heading', { level: 2, name: 'मेरा डेटा मिटाएँ' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'प्राइवेसी पॉलिसी' })).toHaveAttribute('href', '/privacy');
+    });
+
+    it('keeps the confirmation word DELETE in the Hindi delete dialog', async () => {
+      await renderInLanguage(<YourDataPage />, 'hi');
+      await userEvent.click(screen.getByRole('button', { name: 'मेरा डेटा मिटाएँ' }));
+
+      expect(screen.getByRole('alertdialog', { name: 'अपना अकाउंट और अपना सारा डेटा मिटाएँ?' })).toBeInTheDocument();
+      const confirm = screen.getByRole('button', { name: 'हमेशा के लिए मिटाएँ' });
+      expect(confirm).toBeDisabled();
+      await userEvent.type(screen.getByLabelText('पक्का करने के लिए DELETE टाइप करें'), 'DELETE');
+      await userEvent.type(screen.getByLabelText('आपका पासवर्ड'), 'secret');
+      expect(confirm).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'रद्द करें' })).toBeInTheDocument();
+    });
   });
 });

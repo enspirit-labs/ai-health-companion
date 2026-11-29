@@ -8,6 +8,7 @@ import { composeSystemPrompt } from '../ai/compose-system-prompt';
 import { assertOwnedResource } from '../common/owned-resource.util';
 import { toPrismaPageArgs, type PaginationParams } from '../common/pagination.util';
 import { buildReportPdf } from './report-pdf';
+import type { OutputLanguage } from '@aidoctor/shared';
 
 const REPORT_SUMMARY_SYSTEM_PROMPT = composeSystemPrompt(`You write short, plain-language summaries of a single wellness assessment result for the person who took it. Given their score, risk level, observations, and recommendations, write 2-4 encouraging but honest sentences highlighting what stood out and what to focus on next. Do not just restate the numbers — describe them in plain language.
 
@@ -47,7 +48,12 @@ export class ReportsService {
    * or export as a PDF later. Best-effort: a failure here never blocks the
    * assessment-completion response, it just leaves the Report as FAILED.
    */
-  async generateForAssessment(userId: string, assessmentId: string): Promise<string> {
+  async generateForAssessment(
+    userId: string,
+    assessmentId: string,
+    language: OutputLanguage = 'en',
+    options: { summaryOverride?: string } = {},
+  ): Promise<string> {
     const assessment = await this.prisma.assessment.findUnique({
       where: { id: assessmentId },
       include: { score: { include: { recommendations: true } } },
@@ -68,16 +74,22 @@ export class ReportsService {
     });
 
     try {
-      const { summary } = await this.aiProvider.summarize({
-        systemPrompt: REPORT_SUMMARY_SYSTEM_PROMPT,
-        input: {
-          assessmentType: type,
-          score: score.value,
-          riskLevel: score.riskLevel,
-          observations,
-          recommendations,
-        },
-      });
+      // A fixed summary (a declined Vitals Scan) means the AI is never called.
+      const summary =
+        options.summaryOverride ??
+        (
+          await this.aiProvider.summarize({
+            systemPrompt: REPORT_SUMMARY_SYSTEM_PROMPT,
+            language,
+            input: {
+              assessmentType: type,
+              score: score.value,
+              riskLevel: score.riskLevel,
+              observations,
+              recommendations,
+            },
+          })
+        ).summary;
 
       await this.prisma.$transaction([
         this.prisma.report.update({ where: { id: report.id }, data: { status: 'READY', summary } }),

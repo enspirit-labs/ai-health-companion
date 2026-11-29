@@ -7,7 +7,9 @@ import type { PulseGame } from '@aidoctor/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { TechniqueNote } from '@/components/technique-note';
-import { GAME_LABELS, GAME_TAGLINES, slugFromGameType } from '@/lib/games/game-slug';
+import { GAME_LABELS, slugFromGameType } from '@/lib/games/game-slug';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
 
 const GAME_ICONS = { TANGO: Grid3x3, PINPOINT: Puzzle } as const;
 
@@ -28,6 +30,7 @@ export function PulseGameTeaser({
   difficulty: 'EASY' | 'STANDARD';
   solvedToday: boolean;
 }) {
+  const t = useMessages(dashboardMessages).game;
   const Icon = GAME_ICONS[game.type];
   const label = GAME_LABELS[game.type];
   const href = `/games/${slugFromGameType(game.type)}`;
@@ -41,17 +44,17 @@ export function PulseGameTeaser({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold">{label}</p>
-            <Badge variant="secondary" className="text-[11px]">
-              {difficulty === 'EASY' ? 'Gentle' : 'Standard'}
+            <Badge variant="secondary" className="text-[13px]">
+              {difficulty === 'EASY' ? t.gentle : t.standard}
             </Badge>
             {solvedToday ? (
-              <Badge variant="good" className="text-[11px]">
+              <Badge variant="good" className="text-[13px]">
                 <CheckCircle2 className="size-3" aria-hidden="true" />
-                Solved
+                {t.solved}
               </Badge>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">{GAME_TAGLINES[game.type]}</p>
+          <p className="text-xs text-muted-foreground">{t.taglines[game.type]}</p>
         </div>
       </div>
 
@@ -59,7 +62,7 @@ export function PulseGameTeaser({
 
       <Button asChild className="w-full" variant={solvedToday ? 'outline' : 'default'}>
         <Link href={href}>
-          {solvedToday ? 'Play again' : 'Play game'}
+          {solvedToday ? t.playAgain : t.playGame}
           <ArrowRight className="size-3.5" aria-hidden="true" />
         </Link>
       </Button>

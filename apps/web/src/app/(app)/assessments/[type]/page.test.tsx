@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { ClientApiError } from '@/lib/api/client-fetch';
 import {
@@ -10,6 +11,7 @@ import {
   useUploadAssessmentMedia,
 } from '@/lib/assessments/use-assessment';
 import { useCurrentUser } from '@/lib/auth/use-auth';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import { toast } from 'sonner';
 
 import AssessmentPage from './page';
@@ -237,6 +239,107 @@ describe('AssessmentPage', () => {
       expect(mutate).toHaveBeenCalled();
       expect(screen.queryByText(/consent is required/i)).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  describe('in Hindi', () => {
+    const startOk = {
+      mutate: (_type: string, opts: { onSuccess: (data: { id: string }) => void }) => opts.onSuccess({ id: 'a1' }),
+    };
+    const alcohol = {
+      key: 'alcoholFrequency',
+      prompt: 'How often do you drink alcohol?',
+      inputType: 'SINGLE_CHOICE',
+      options: [
+        { value: 'never', label: 'Never' },
+        { value: 'occasionally', label: 'Occasionally' },
+        { value: 'weekly', label: 'Weekly' },
+        { value: 'daily', label: 'Daily' },
+        { value: 'brandNew', label: 'A brand-new option' },
+      ],
+      order: 0,
+      isRequired: true,
+    };
+
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    async function renderPageInHindi(slug: string) {
+      const params = Promise.resolve({ type: slug });
+      await renderInLanguage(<AssessmentPage params={params} />, 'hi');
+      // `use(params)` suspends once; let the retry render settle.
+      await act(async () => {});
+    }
+
+    it('shows a questionnaire question and its options in Hindi, and still sends the same option value', async () => {
+      const user = userEvent.setup();
+      const answerMutate = jest.fn();
+      mockUseAnswerAssessmentQuestion.mockReturnValue({ isPending: false, mutate: answerMutate });
+      mockUseStartAssessment.mockReturnValue(startOk);
+      mockUseAssessmentState.mockReturnValue({
+        isError: false,
+        refetch: jest.fn(),
+        data: {
+          inputMode: 'QUESTIONNAIRE',
+          questions: [alcohol],
+          answers: {},
+          nextQuestion: alcohol,
+          mediaAssets: [],
+          testResults: {},
+          isReadyToComplete: false,
+        },
+      });
+
+      await renderPageInHindi('lifestyle');
+
+      expect(screen.getByRole('heading', { level: 1, name: 'लाइफ़स्टाइल की जाँच' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'आप कितनी बार शराब पीते हैं?' })).toBeInTheDocument();
+      // An option the Hindi map doesn't know keeps the server's English.
+      expect(screen.getByRole('button', { name: 'A brand-new option' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'हर हफ़्ते' }));
+      await user.click(screen.getByRole('button', { name: 'आगे बढ़ें' }));
+
+      expect(answerMutate).toHaveBeenCalledWith(
+        { questionKey: 'alcoholFrequency', answer: 'weekly' },
+        expect.anything(),
+      );
+    });
+
+    it('shows the completion step and the AI consent gate in Hindi', async () => {
+      (useCurrentUser as jest.Mock).mockReturnValue({ data: { consentAiProcessing: false } });
+      mockUseStartAssessment.mockReturnValue(startOk);
+      mockUseAssessmentState.mockReturnValue({
+        isError: false,
+        refetch: jest.fn(),
+        data: {
+          inputMode: 'QUESTIONNAIRE',
+          questions: [alcohol],
+          answers: { alcoholFrequency: 'never' },
+          nextQuestion: null,
+          mediaAssets: [],
+          testResults: {},
+          isReadyToComplete: true,
+        },
+      });
+
+      await renderPageInHindi('lifestyle');
+
+      await act(async () => {
+        screen.getByRole('button', { name: 'मेरा नतीजा देखें' }).click();
+      });
+      expect(screen.getByRole('button', { name: 'AI विश्लेषण की इजाज़त दें' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'प्राइवेसी सेटिंग्स' })).toHaveAttribute('href', '/settings/privacy');
+      expect(screen.getByRole('button', { name: 'अभी नहीं' })).toBeInTheDocument();
+    });
+
+    it('shows the unknown-assessment error in Hindi', async () => {
+      mockUseStartAssessment.mockReturnValue({ mutate: jest.fn() });
+      mockUseAssessmentState.mockReturnValue({ data: undefined, isError: false, refetch: jest.fn() });
+      await renderPageInHindi('not-a-real-type');
+      expect(screen.getByRole('alert')).toHaveTextContent('यह जाँच नहीं मिली');
+      expect(screen.getByRole('link', { name: 'डैशबोर्ड पर वापस जाएँ' })).toBeInTheDocument();
     });
   });
 });

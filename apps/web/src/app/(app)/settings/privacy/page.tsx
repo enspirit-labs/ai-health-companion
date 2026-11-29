@@ -9,65 +9,51 @@ import { LoadingState } from '@/components/loading-state';
 import { PageHeader } from '@/components/page-header';
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useUpdateConsent } from '@/lib/consent/use-consent';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { settingsMessages } from '@/lib/i18n/messages/settings';
 import { cn } from '@/lib/utils';
 
-// Consent wording: needs review by the privacy owner.
+// Consent wording: reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
+// Labels and descriptions live in settingsMessages.privacy.toggles.
 const TOGGLES: {
-  type: ConsentType;
-  label: string;
-  description: string;
+  type: Extract<ConsentType, 'CAMERA' | 'MICROPHONE' | 'DATA_PROCESSING'>;
   icon: LucideIcon;
   field: 'consentCamera' | 'consentMicrophone' | 'consentAiProcessing';
 }[] = [
-  {
-    type: 'CAMERA',
-    label: 'Camera',
-    description: 'Lets visual assessments capture photos or short clips with your camera.',
-    icon: Camera,
-    field: 'consentCamera',
-  },
-  {
-    type: 'MICROPHONE',
-    label: 'Microphone',
-    description: 'Lets the voice assessment record a short clip with your microphone.',
-    icon: Mic,
-    field: 'consentMicrophone',
-  },
-  {
-    type: 'DATA_PROCESSING',
-    label: 'AI analysis',
-    description:
-      'Your answers, photos, voice recordings and chat messages are sent to Anthropic (USA) so the AI can analyse them and reply. Turn this off and the AI result and coach chat stop working until you allow it again.',
-    icon: Sparkles,
-    field: 'consentAiProcessing',
-  },
+  { type: 'CAMERA', icon: Camera, field: 'consentCamera' },
+  { type: 'MICROPHONE', icon: Mic, field: 'consentMicrophone' },
+  { type: 'DATA_PROCESSING', icon: Sparkles, field: 'consentAiProcessing' },
 ];
 
 export default function PrivacySettingsPage() {
+  const messages = useMessages(settingsMessages);
+  const t = messages.privacy;
+  const shared = messages.shared;
   const { data: user, isLoading } = useCurrentUser();
   const updateConsent = useUpdateConsent();
 
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-6">
       <PageHeader
-        title="Privacy settings"
+        title={t.title}
         icon={ShieldCheck}
         backHref="/dashboard"
-        description="Choose what this app may use. Turning something off takes effect straight away."
+        description={t.description}
       />
 
       {isLoading ? (
-        <LoadingState label="Loading…" />
+        <LoadingState label={shared.loading} />
       ) : !user ? (
         <p className="text-sm text-muted-foreground">
           <Link href="/login" className="text-primary underline underline-offset-4">
-            Sign in
-          </Link>{' '}
-          to manage your privacy settings.
+            {shared.signIn}
+          </Link>
+          {t.signInAfter}
         </p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {TOGGLES.map(({ type, label, description, icon: Icon, field }) => {
+          {TOGGLES.map(({ type, icon: Icon, field }) => {
+            const { label, description } = t.toggles[type];
             const checked = user[field];
             const labelId = `consent-${type}-label`;
             return (
@@ -106,15 +92,15 @@ export default function PrivacySettingsPage() {
       )}
 
       {updateConsent.isError ? (
-        <Alert variant="error">We couldn&apos;t save that change. Please try again.</Alert>
+        <Alert variant="error">{t.saveError}</Alert>
       ) : null}
 
       <p className="text-xs text-muted-foreground">
-        Read our{' '}
+        {shared.privacyPolicyBefore}
         <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">
-          privacy policy
+          {shared.privacyPolicyLink}
         </Link>
-        .
+        {shared.privacyPolicyAfter}
       </p>
     </main>
   );

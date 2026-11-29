@@ -15,6 +15,7 @@ export const ASSESSMENT_LABELS: Record<AssessmentType, string> = {
   SQUATS: 'Squats Test',
   MENTAL_WELLNESS: 'Mental Wellness Questionnaire',
   LIFESTYLE: 'Lifestyle Assessment',
+  VITALS: 'Vitals Scan',
 };
 
 export const ASSESSMENT_DESCRIPTIONS: Record<AssessmentType, string> = {
@@ -32,4 +33,5 @@ export const ASSESSMENT_DESCRIPTIONS: Record<AssessmentType, string> = {
   SQUATS: 'Rep count, depth and tempo consistency from a timed squats test.',
   MENTAL_WELLNESS: 'Mood, stress, burnout, sleep and focus questionnaire.',
   LIFESTYLE: 'Exercise, hydration, diet and sleep habits questionnaire.',
+  VITALS: 'Resting heart rate, breathing and relaxation from a 60-second face scan on your device.',
 };

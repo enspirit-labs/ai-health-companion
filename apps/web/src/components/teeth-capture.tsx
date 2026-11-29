@@ -20,6 +20,8 @@ import type { FaceScanState } from '@/lib/cv/face-scan-theme';
 import { evaluateTeethCaptureFrame, type TeethCaptureEvaluation } from '@/lib/cv/teeth-capture-guidance';
 import { cameraErrorMessage, requestCameraStream, type MediaAccessError } from '@/lib/media/user-media';
 import { INITIAL_VOICE_GUIDANCE_STATE, speak, speakGuidance, stopSpeaking, type VoiceGuidanceState } from '@/lib/media/voice-guidance';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 interface Props {
   isSubmitting: boolean;
@@ -77,6 +79,12 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
   // Lets the validation loop below call the latest handleCapture without
   // needing it (declared further down, after the loop) in its effect deps.
   const handleCaptureRef = useRef<() => void>(() => {});
+  const messages = useMessages(cameraAssessmentMessages);
+  const t = messages.common;
+  const m = messages.teeth;
+  // The validation loop and capture callback read the current language's
+  // strings through this ref, so switching language never restarts the loop.
+  const messagesRef = useRef(messages);
 
   const [cameraError, setCameraError] = useState<MediaAccessError | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
@@ -95,9 +103,13 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
   const [mouthAnchor, setMouthAnchor] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
     let cancelled = false;
 
-    speakGuidance(voiceStateRef, 'Please allow camera access.', performance.now());
+    speakGuidance(voiceStateRef, messagesRef.current.common.allowCamera, performance.now());
     requestCameraStream(CAMERA_CONSTRAINTS)
       .then((stream) => {
         if (cancelled) {
@@ -147,7 +159,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
 
   useEffect(() => {
     if (cameraReady && landmarkerReady && !capturedBlob) {
-      speakGuidance(voiceStateRef, 'Position your face inside the frame.', performance.now());
+      speakGuidance(voiceStateRef, messagesRef.current.teeth.positionFace, performance.now());
     }
   }, [cameraReady, landmarkerReady, capturedBlob]);
 
@@ -228,7 +240,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
           };
           const nextEvaluation = evaluateTeethCaptureFrame(evaluationInput);
           setEvaluation(nextEvaluation);
-          speakGuidance(voiceStateRef, nextEvaluation.instruction, now);
+          speakGuidance(voiceStateRef, messagesRef.current.teeth.instruction(nextEvaluation.instruction), now);
 
           if (nextEvaluation.canCapture) {
             if (autoCaptureReadySinceRef.current === null) {
@@ -309,7 +321,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
         setPreviewUrl(URL.createObjectURL(blob));
         streamRef.current?.getTracks().forEach((t) => t.stop());
 
-        speak('Image captured successfully. Analyzing your teeth…');
+        speak(messagesRef.current.teeth.captured);
         setJustCaptured(true);
         if (justCapturedTimeoutRef.current) clearTimeout(justCapturedTimeoutRef.current);
         justCapturedTimeoutRef.current = setTimeout(() => setJustCaptured(false), 2500);
@@ -348,7 +360,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
 
   const systemReady = cameraReady && landmarkerReady;
   const canCapture = Boolean(evaluation?.canCapture);
-  const guidanceToast = useGuidanceToast(evaluation && !evaluation.canCapture ? evaluation.instruction : null);
+  const guidanceToast = useGuidanceToast(evaluation && !evaluation.canCapture ? m.instruction(evaluation.instruction) : null);
 
   const guideState: FaceScanState = justCaptured || canCapture ? 'success' : !hasFace ? 'waiting' : evaluation && !evaluation.canCapture ? 'error' : 'scanning';
 
@@ -361,10 +373,12 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
   // still failing, since canCapture itself wouldn't be true yet.
   const teethVisible = canCapture || justCaptured;
   const statusLabel = teethVisible
-    ? 'Teeth visible'
+    ? m.teethVisible
     : !systemReady
-      ? 'Initializing…'
-      : evaluation?.instruction ?? 'Position your mouth in view.';
+      ? t.initializing
+      : evaluation
+        ? m.instruction(evaluation.instruction)
+        : m.positionMouth;
   // 'waiting' (neutral, not yet actively rejecting anything — model/camera
   // still loading) is distinct from 'bad' (red — a real, current reason to
   // fix something) so the dot doesn't flash red before any check has even run.
@@ -380,18 +394,18 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
         onExit={handleRetake}
         status={
           justCaptured ? (
-            <p className="text-sm text-status-good">Image captured successfully. Analyzing your teeth…</p>
+            <p className="text-sm text-status-good">{m.captured}</p>
           ) : retakeReason ? (
-            <p className="text-sm text-status-warning">{retakeReason}</p>
+            <p className="text-sm text-status-warning">{m.instruction(retakeReason)}</p>
           ) : null
         }
         controls={
           <div className="flex gap-2">
             <Button variant="outline" disabled={isSubmitting} onClick={handleRetake}>
-              <RotateCcw className="size-4" /> Retake
+              <RotateCcw className="size-4" /> {t.retake}
             </Button>
             <Button disabled={isSubmitting} onClick={() => onCapture(capturedBlob)}>
-              {isSubmitting ? 'Uploading…' : 'Use this photo'}
+              {isSubmitting ? t.uploading : t.usePhoto}
             </Button>
           </div>
         }
@@ -403,7 +417,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={previewUrl}
-          alt="Captured photo of teeth"
+          alt={m.capturedAlt}
           className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
         />
         {justCaptured ? <CaptureSuccessBurst /> : null}
@@ -431,18 +445,18 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
           </div>
           {/* Live region for screen readers — the dot above is purely visual. */}
           <p className="sr-only" role="status">
-            {teethVisible ? 'Teeth visible — ready to capture.' : statusLabel}
+            {teethVisible ? m.teethVisibleReady : statusLabel}
           </p>
         </div>
       }
       controls={
         <Button disabled={!canCapture} onClick={handleCapture}>
-          <Camera className="size-4" /> Capture photo
+          <Camera className="size-4" /> {t.capturePhoto}
         </Button>
       }
     >
       <FaceScanFrame state={guideState} />
-      <FaceScanTopBar active={systemReady && !justCaptured} label={systemReady && hasFace ? 'Mouth Area' : undefined} />
+      <FaceScanTopBar active={systemReady && !justCaptured} label={systemReady && hasFace ? m.mouthArea : undefined} />
       {mouthAnchor ? (
         <div className="pointer-events-none absolute inset-0 z-10">
           <div
@@ -461,7 +475,7 @@ export function TeethCapture({ isSubmitting, onCapture }: Props) {
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={t.livePreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
     </CameraStage>

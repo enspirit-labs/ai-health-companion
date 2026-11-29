@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import type { AssessmentHistoryItem } from '@aidoctor/shared';
 
 import { AssessmentHistoryList } from './assessment-history-list';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 /** A completed FULL Mental Wellness row — the longest label in ASSESSMENT_LABELS. */
 const historyItem = (
@@ -118,5 +119,22 @@ describe('AssessmentHistoryList', () => {
       expect(row).toContainElement(screen.getByText('Talk to someone'));
       expect(row).toContainElement(screen.getByRole('link', { name: /retake/i }));
     });
+  });
+});
+
+describe('AssessmentHistoryList in Hindi', () => {
+  afterEach(() => clearSavedLanguage());
+
+  it('shows the label, retake button and a hi-IN date', async () => {
+    await renderInLanguage(<AssessmentHistoryList items={[historyItem({ id: 'h1' })]} />, 'hi');
+    expect(screen.getByText('मन की सेहत के सवाल')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'फिर से करें' })).toHaveAttribute('href', '/assessments/mental-wellness');
+    expect(screen.getByText(new Date('2026-01-04T00:00:00.000Z').toLocaleDateString('hi-IN'))).toBeInTheDocument();
+    expect(screen.getByText('सही राह पर')).toBeInTheDocument();
+  });
+
+  it('labels a Daily Pulse completion in Hindi', async () => {
+    await renderInLanguage(<AssessmentHistoryList items={[historyItem({ id: 'p1', mode: 'PULSE' })]} />, 'hi');
+    expect(screen.getByText('डेली पल्स चेक-इन')).toBeInTheDocument();
   });
 });

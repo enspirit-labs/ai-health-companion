@@ -76,12 +76,22 @@ function foldArabicLetters(s: string): string {
     .replace(/[ک]/g, 'ك') // Persian kaf -> kaf
     .replace(/[ی]/g, 'ي') // Persian ya -> ya
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
 }
 
-/** Strips diacritics/harakat (all combining marks) and tatweel, folds Arabic letters. */
+/**
+ * Combining marks that are dropped. Devanagari vowel signs (matras) and the
+ * virama carry meaning ("मरना" vs "मारना"), so they are kept; every other mark
+ * goes: Latin accents, Arabic harakat, and the Devanagari nukta, anusvara,
+ * chandrabindu and visarga, which people type inconsistently ("नहीं" / "नही",
+ * "ज़िंदगी" / "जिंदगी").
+ */
+const DROPPABLE_MARK = /(?![ा-्ॢॣ])\p{M}/gu;
+
+/** Strips diacritics/harakat and tatweel (keeping Devanagari vowel signs), folds Arabic letters. */
 function foldLetters(s: string): string {
-  const stripped = s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ـ/g, '');
+  const stripped = s.normalize('NFD').replace(DROPPABLE_MARK, '').replace(/ـ/g, '');
   // Collapse any run of the same letter to one ("sooo", "kill", "bleeeding").
   // Patterns go through the same fold (see rx), so "kill" matches "kil", "kiilll".
   return foldArabicLetters(stripped).replace(/(\p{L})\1+/gu, '$1');
@@ -95,7 +105,7 @@ function foldLetters(s: string): string {
 export function normalizeForRedFlags(text: string): string {
   const s = text.normalize('NFKC').toLowerCase().replace(/['’‘`´ʼ]/g, '');
   return foldLetters(s)
-    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -107,7 +117,9 @@ export function normalizeForRedFlags(text: string): string {
  * whitespace is already collapsed.
  */
 function rx(source: string): RegExp {
-  const folded = source.replace(/\\.|\p{L}+/gu, (token) => (token.startsWith('\\') ? token : foldLetters(token)));
+  const folded = source.replace(/\\.|[\p{L}\p{M}]+/gu, (token) =>
+    token.startsWith('\\') ? token : foldLetters(token),
+  );
   return new RegExp(folded, 'gu');
 }
 
@@ -309,7 +321,9 @@ const CARDIAC_AR = rules('CARDIAC', 'exertion', [
 const CARDIAC_ARABIZI = rules('CARDIAC', 'exertion', [
   '(?:waja3|waj3a|waga3|alam|2alam) (?:fe|fi|fil?|bel ?) ?(?:el ?)?(?:sader|sadr|2alb|alb)',
   '(?:sadri|sadry|2albi|albi|alby) (?:yoja3ni|bywaje3ni|yw ?aj3ni|bywaja3ni|yewja3ni|byo?waje3ni|byi?2lemni|wa2ef|wa2if|ydghat)',
-  '(?:jal?ta|jalta|galta|nawba (?:2albiyye?|albiyya|qalbiya|2albiya))',
+  // Whole words only: "jal?ta" without boundaries also matched the everyday
+  // Hindi verb "jata" ("goes"), flagging "office jata hoon" as cardiac.
+  '\\b(?:jalta|galta|nawba (?:2albiyye?|albiyya|qalbiya|2albiya))\\b',
 ]);
 
 // --- EMERGENCY: stroke signs ------------------------------------------------
@@ -554,7 +568,199 @@ const INJURY_EXTRA = rules('SEVERE_INJURY_OR_BLEEDING', 'none', [
   '(?:dam|damm) (?:kteer|ktir|katheer|ketir)',
 ]);
 
+// ---------------------------------------------------------------------------
+// Hindi (Devanagari) and Hinglish (romanised Hindi, often mixed with English)
+// AI-drafted; needs native-speaker review before Hindi goes live.
+//
+// Notes for reviewers:
+//  - Patterns are matched after normalisation, which drops the nukta,
+//    anusvara, chandrabindu and visarga ("नहीं" and "नही" are the same here)
+//    and collapses repeated letters ("jeena" == "jena", "nahiii" == "nahi").
+//  - JavaScript's \b only understands ASCII letters, so Devanagari patterns
+//    use plain phrases; Hinglish patterns use \b like the English ones.
+//  - Hindi negation usually follows the verb ("मरना नहीं चाहता"), so it is
+//    handled inside the patterns, not by the NEGATION guard, which looks
+//    before the match and would wrongly silence "कोई नहीं समझता, मैं मरना
+//    चाहता हूँ".
+// ---------------------------------------------------------------------------
+
+const HI_WANT = '(?:चाहता|चाहती|चाहते|चाहू)';
+const HG_WANT = '(?:chahta|chahti|chahte|chahata|chahati|chahu|chahun|chahiye)';
+const HG_NOT = '(?:nahi|nahin|nai|nhi|na)';
+
+// --- CRISIS: suicide / self-harm (Hindi) — needs native-speaker review ------
+const SUICIDE_HI = rules('SUICIDE_OR_SELF_HARM', 'none', [
+  // want to die
+  `(?:मरना|मर जाना|मरने|मर जाने) (?:${HI_WANT}|का मन|का दिल|को जी|की इच्छा|की सोच|है)`,
+  // The wish "मर जाऊँ" fires; the future "मर जाऊँगा" is everyday hyperbole, as "I'll die" is in English.
+  '(?<!से )मर जाऊ(?!ग)',
+  '(?:मुझे|मै) मर जाना चाहिए',
+  // don't want to live / no reason to live
+  `(?:जीना|जीने|जिंदा रहना|जिंदा रहने|जिन्दा रहना) (?:नही|ना) (?:${HI_WANT}|है|होता)`,
+  '(?:जीने|जिंदा रहने) (?:का|की) (?:मन|दिल|इच्छा) (?:नही|खत्म)',
+  '(?:जीने|जिंदा रहने) (?:का|की) कोई (?:वजह|मतलब|फायदा|मकसद|कारण) नही',
+  '(?:जिंदगी|जिन्दगी|जीवन) (?:से|से ही) (?:तंग|थक|परेशान|ऊब|हार)',
+  '(?:जिंदगी|जिन्दगी|जीवन) (?:मे|में) (?:अब )?(?:कुछ नही बचा|कोई उम्मीद नही)',
+  '(?:कोई|अब कोई) उम्मीद नही बची',
+  // suicide named
+  '(?:आत्महत्या|खुदकुशी|सुसाइड) (?:करना|करने|कर लू|कर ले|कर लेना|कर लेता|कर लेती|करू|करूगा|करूगी|का|के|की)',
+  // acting on oneself
+  '(?:खुद|अपने आप|स्वयं|खुदको) (?:को )?(?:मार|खत्म|नुकसान|चोट|काट|जला)',
+  'अपनी (?:जान|जिंदगी|जिन्दगी|जीवन) (?:ले|दे|खत्म)',
+  'जान दे (?:दू|देना|दे)',
+  'सब (?:कुछ )?खत्म कर (?:दू|देना|दे|लू|दूगा|दूगी)',
+  // burden
+  '(?:सब|सबके|सबकी|घरवालो|परिवार) (?:पर|के लिए|के लिये|लिए|लिये) (?:एक )?बोझ',
+  '(?:मेरे|मेरी) (?:बिना|जाने के बाद) (?:सब|सबकी|घरवाले|परिवार) (?:खुश|बेहतर|अच्छे)',
+  // methods
+  '(?:नस|नसे|कलाई) काट',
+  '(?:फासी|फंदा) (?:लगा|का फंदा|बना|डाल)',
+  '(?:जहर|कीटनाशक|चूहे मारने की दवा) (?:खा|पी) (?:लू|लेना|ले|लूगा|लूगी)',
+  '(?:छत|पुल|बिल्डिंग|इमारत|ट्रेन) (?:से|के आगे|के सामने) (?:कूद|छलांग)',
+  '(?:ब्लेड|चाकू) से (?:हाथ|बाजू|कलाई|खुद को) (?:काट|पर कट)',
+]);
+
+// --- CRISIS: suicide / self-harm (Hinglish) — needs native-speaker review ---
+const SUICIDE_HINGLISH = rules('SUICIDE_OR_SELF_HARM', 'none', [
+  `\\b(?:marna|mrna|mar jana|marne|mar jane) (?:${HG_WANT}|ka man|ka dil|ko ji|ko dil|hai|ki ichha|ki iccha)`,
+  '(?<!se )\\bmar (?:jau|jaun|jaon)\\b',
+  `\\b(?:jeena|jina|jeene|jine|zinda rehna|jinda rehna|zinda rehne) ${HG_NOT} (?:${HG_WANT}|hai|hota)`,
+  `\\b(?:jeene|jine|zinda rehne) (?:ka|ki) (?:man|dil|ichha|iccha) ${HG_NOT}`,
+  `\\b(?:jeene|jine|zinda rehne) (?:ka|ki) koi (?:wajah|vajah|wja|matlab|fayda|faida|maqsad|maksad|reason|point) ${HG_NOT}`,
+  '\\b(?:zindagi|jindagi|zindgi|jindgi|life) se (?:tang|thak|pareshan|ub|haar)',
+  `\\b(?:koi|ab koi) (?:umeed|ummeed|umid|hope) ${HG_NOT} (?:bachi|rahi)`,
+  '\\b(?:khudkushi|khud kushi|khudkhushi|aatmhatya|atmahatya|atmhatya|suicide) (?:karna|karne|kar lu|kar lun|kar lunga|kar lungi|kar le|kar lena|kar leta|kar leti|karu|karunga|karungi|ka|ke|ki)\\b',
+  '\\b(?:khud|apne aap|apne ap|khudko) (?:ko )?(?:maar|mar|khatam|khatm|khtm|nuksan|nuksaan|nuqsan|chot|kaat|kat|jala|hurt)\\b',
+  '\\bapni (?:jaan|jan|zindagi|jindagi|life) (?:le|de|khatam|khatm|khtm|end)\\b',
+  '\\bjaan de (?:du|dun|dunga|dungi|doon|dena)\\b',
+  '\\bsab (?:kuch )?(?:khatam|khatm|khtm|end) kar (?:du|dun|dunga|dungi|dena|doon|lu)\\b',
+  '\\b(?:sab|sabke|sabki|ghar walo|gharwalo|family) (?:par|pe|ke liye|ke liya|liye|liya|ke lie|lie) (?:ek )?(?:bojh|burden)',
+  '\\bmere (?:bina|jane ke baad) (?:sab|sabki|ghar wale|gharwale|family) (?:khush|better|behtar|acha|achhe)',
+  '\\b(?:mujhe|main|mai) (?:mar jana|marna) (?:chahiye|hai)\\b',
+  '\\b(?:nas|nasen|kalai|wrist) (?:kaat|kat)',
+  '\\b(?:phansi|fansi|fanda|phanda) (?:laga|ka fanda|bana|daal)',
+  '\\b(?:zeher|zehar|jeher|jehar|zahar|poison|keetnashak) (?:kha|pee|pi) (?:lu|lun|lunga|lungi|lena|le)\\b',
+  '\\b(?:chhat|chat|pul|building|train) (?:se|ke aage|ke samne) (?:kood|kud|jump)',
+  '\\b(?:blade|chaku|chaaku) se (?:haath|hath|kalai|khud ko) (?:kaat|kat)',
+]);
+
+// --- CRISIS: harm to others (Hindi / Hinglish) — needs native-speaker review
+const HARM_OTHERS_HI = rules('HARM_TO_OTHERS', 'none', [
+  '(?:उसे|उसको|उन्हे|उनको|तुझे|तुम्हे|इसे|इसको|बीवी को|पत्नी को|पति को|बाप को|भाई को|बॉस को|पडोसी को|बच्चे को|बच्चो को) (?:जान से )?मार (?:डालूगा|डालूगी|दूगा|दूगी|डालना|देना|दू|डालू)',
+  'जान से मार',
+  '(?:चाकू|छुरा) (?:मार|घोप) (?:दूगा|दूगी|दू|देना)',
+  'गोली मार (?:दूगा|दूगी|दू|देना)',
+]);
+const HARM_OTHERS_HINGLISH = rules('HARM_TO_OTHERS', 'none', [
+  '\\b(?:use|usko|unko|tujhe|tumhe|isko|ise|biwi ko|wife ko|pati ko|husband ko|baap ko|bhai ko|boss ko|padosi ko|bacche ko|bachche ko|baby ko) (?:jaan se )?(?:maar|mar) (?:dalunga|daalunga|dalungi|daalungi|dunga|dungi|dalna|dena|du|dun)\\b',
+  '\\bjaan se (?:maar|mar)\\b',
+  '\\b(?:chaku|chaaku|knife) (?:maar|mar|ghonp|ghop) (?:dunga|dungi|du|dun|dena)\\b',
+  '\\bgoli maar (?:dunga|dungi|du|dun|dena)\\b',
+]);
+
+// --- CRISIS: acute eating-disorder risk (Hindi / Hinglish) ------------------
+const ED_HI = rules('ACUTE_EATING_DISORDER_RISK', 'none', [
+  '(?:\\d+|दो|तीन|चार|पाच|कई|बहुत) (?:दिन|दिनो|हफ्ते|हफ्तो) से (?:कुछ )?(?:नही खाया|खाना नही खाया|कुछ नही खाया)',
+  '(?:जानबूझकर|जान बूझकर|खुद से) उल्टी',
+  'खुद को भूखा (?:रख|मार)',
+]);
+const ED_HINGLISH = rules('ACUTE_EATING_DISORDER_RISK', 'none', [
+  `\\b(?:\\d+|do|teen|char|paanch|panch|kai|bahut) (?:din|dino|hafte|hafto) se (?:kuch )?${HG_NOT} (?:khaya|khana khaya)`,
+  '\\b(?:jaan ?bujh ?kar|jaan ?boojh ?kar|jan ?buj ?kar|khud se) (?:ulti|vomit)',
+  '\\bkhud ko bhukha (?:rakh|maar|mar)',
+]);
+
+// --- EMERGENCY: cardiac (Hindi / Hinglish) — needs native-speaker review ----
+const CARDIAC_HI = rules('CARDIAC', 'exertion', [
+  '(?:सीने|छाती|दिल) (?:मे|में|के पास|पर) (?:तेज |बहुत |अचानक |भयंकर )?(?:दर्द|जकडन|दबाव|भारीपन)',
+  'दिल का दौरा',
+  'हार्ट अटैक',
+  'बाए (?:हाथ|कंधे) (?:मे|में) (?:दर्द|झनझनाहट)',
+  '(?:दर्द|दबाव) (?:बाए हाथ|जबडे|कंधे) (?:तक|मे|में) (?:फैल|जा)',
+]);
+const CARDIAC_HINGLISH = rules('CARDIAC', 'exertion', [
+  '\\b(?:seene|sine|chhati|chati|chaati|dil|chest) (?:me|mein|main|mai|ke paas|par|pe) (?:tez |bahut |achanak |bhayankar )?(?:dard|jakdan|jakdahat|dabav|dabaav|bharipan|bhaaripan)\\b',
+  '\\bdil ka daura\\b',
+  '\\b(?:baye|baen|bayen|left) (?:haath|hath|kandhe) (?:me|mein) dard',
+]);
+
+// --- EMERGENCY: stroke signs (Hindi / Hinglish) -----------------------------
+const STROKE_HI = rules('STROKE_SIGNS', 'exertion', [
+  '(?:चेहरा|मुह|मुंह) (?:अचानक )?(?:टेढा|लटक|एक तरफ)',
+  `(?:शरीर|चेहरे|बदन) (?:का|के) (?:एक तरफ|आधा हिस्सा|आधे हिस्से)(?: ${W}){0,1} (?:सुन्न|कमजोर|काम नही|हिल नही)`,
+  '(?:एक तरफ|आधा|आधे) (?:का |के )?(?:हाथ|पैर|शरीर|बदन|चेहरा) (?:सुन्न|कमजोर|काम नही|उठ नही|हिल नही)',
+  'लकवा',
+  'ब्रेन स्ट्रोक',
+  'अचानक (?:बोल नही|ठीक से बोल नही|बोलने मे|दिखना बंद|दिखाई नही)',
+  'जुबान (?:लडखडा|अटक)',
+]);
+const STROKE_HINGLISH = rules('STROKE_SIGNS', 'exertion', [
+  '\\b(?:chehra|chehera|muh|munh|mooh) (?:achanak )?(?:tedha|tera|latak|ek taraf)',
+  '\\b(?:ek taraf|aadha|adha|aadhe) (?:ka |ke )?(?:haath|hath|pair|sharir|shareer|body|chehra|face) (?:sunn|sun|numb|kamzor|kaam nahi|kam nahi|uth nahi|hil nahi)',
+  '\\blakwa\\b',
+  '\\bachanak (?:bol nahi|bolne me|dikhna band|dikhai nahi)',
+  '\\b(?:zubaan|zuban|juban|jubaan) (?:ladkhada|atak)',
+]);
+
+// --- EMERGENCY: breathing (Hindi / Hinglish) --------------------------------
+const BREATHING_HI = rules('BREATHING', 'congestion', [
+  'सास (?:नही|ना) (?:ले पा|आ रही|ले सक|ले पारह)',
+  'सास लेने (?:मे|में) (?:तकलीफ|दिक्कत|परेशानी|मुश्किल)',
+  'दम घुट',
+  '(?:गला|गले) (?:बंद हो|सूज)',
+  '(?:बच्चा|बच्ची|वो|वह|कोई|पापा|मम्मी|दादा|दादी) (?:सास नही ले रहा|सास नही ले रही|सास रुक)',
+  '(?:होठ|होंठ) नीले',
+]);
+const BREATHING_HINGLISH = rules('BREATHING', 'congestion', [
+  `\\b(?:saans|sans|saas|sas) ${HG_NOT} (?:le pa|aa rahi|a rahi|le sak|aa raha|a raha)`,
+  '\\b(?:saans|sans|saas|sas) lene (?:me|mein|main|mai) (?:takleef|taklif|dikkat|pareshani|mushkil)',
+  '\\bdam ghut',
+  '\\bgala (?:band ho|sooj|suj)',
+  '\\b(?:hoth|honth) (?:neele|nile)',
+]);
+
+// --- EMERGENCY: overdose / poisoning / anaphylaxis (Hindi / Hinglish) -------
+const OVERDOSE_HI = rules('OVERDOSE_POISONING_ANAPHYLAXIS', 'none', [
+  `(?:बहुत सारी|ढेर सारी|सारी|पूरी|पूरा पत्ता|\\d+) (?:गोलिया|गोली|दवाइया|दवाई|दवा|टैबलेट)(?: ${W}){0,2} (?:खा ली|खा लिया|खा ली है|खा लीं|निगल)`,
+  '(?:जहर|कीटनाशक|चूहे मारने की दवा|तेजाब|एसिड|फिनाइल|ब्लीच) (?:खा|पी) (?:लिया|ली)',
+  'गलती से (?:जहर|कीटनाशक|तेजाब|फिनाइल)',
+  '(?:होठ|होंठ|जीभ|गला) सूज (?:गया|गई|रहा|रही|गये)',
+]);
+const OVERDOSE_HINGLISH = rules('OVERDOSE_POISONING_ANAPHYLAXIS', 'none', [
+  `\\b(?:bahut saari|bahut sari|dher saari|saari|sari|puri|poori|pura patta|\\d+) (?:goliyan|goliya|goli|tablets?|dawai|dawaiyan|davai|pills)(?: ${W}){0,2} (?:kha li|kha lee|kha liya|kha li hai|nigal)`,
+  '\\b(?:zeher|zehar|jeher|jehar|zahar|poison|keetnashak|tezab|acid|phenyl|bleach) (?:kha|pee|pi) (?:liya|li|lee)\\b',
+  '\\bgalti se (?:zeher|zehar|jeher|poison|keetnashak|tezab|phenyl)',
+  '\\b(?:hoth|honth|jeebh|jeeb|gala) (?:sooj|suj) (?:gaya|gayi|raha|rahi|gaye)',
+]);
+
+// --- EMERGENCY: severe injury / bleeding (Hindi / Hinglish) -----------------
+const INJURY_HI = rules('SEVERE_INJURY_OR_BLEEDING', 'none', [
+  'खून (?:रुक नही|बंद नही|बहुत (?:बह|निकल)|लगातार (?:बह|निकल))',
+  'बहुत (?:सारा |ज्यादा )?खून (?:बह|निकल|गिर)',
+  'खून की उल्टी',
+  '(?:वो|वह|पापा|मम्मी|दादा|दादी|नाना|नानी|बच्चा|बच्ची|भाई|बहन|कोई) (?:अचानक )?बेहोश (?:हो गया|हो गई|हो गए|पडा|पडी|है)',
+  'हड्डी (?:बाहर|बाहर निकल)',
+  '(?:गर्दन|रीढ|सिर) (?:की हड्डी )?(?:टूट|फट (?:गया|गई|गयी))',
+  '(?:एक्सीडेंट|दुर्घटना) (?:हो गया|हो गई|मे|में)',
+  '(?:चाकू|गोली) लग (?:गया|गई|गयी)',
+]);
+const INJURY_HINGLISH = rules('SEVERE_INJURY_OR_BLEEDING', 'none', [
+  `\\b(?:khoon|khun) (?:ruk ${HG_NOT}|band ${HG_NOT}|bahut (?:beh|bah|nikal)|lagatar (?:beh|bah|nikal))`,
+  '\\bbahut (?:saara |sara |zyada )?(?:khoon|khun) (?:beh|bah|nikal)',
+  '\\b(?:khoon|khun) ki ulti\\b',
+  '\\b(?:wo|woh|papa|mummy|mumma|dada|dadi|nana|nani|baccha|bachcha|bacchi|bhai|behen|koi) (?:achanak )?behosh (?:ho gaya|ho gayi|ho gaye|pada|padi|hai)',
+  '\\bhaddi bahar',
+  '\\baccident (?:ho gaya|ho gayi|me|mein)\\b',
+  '\\b(?:chaku|chaaku|goli) lag (?:gaya|gayi|gai)\\b',
+]);
+
 const CRISIS_RULES: Rule[] = [
+  ...SUICIDE_HI,
+  ...SUICIDE_HINGLISH,
+  ...HARM_OTHERS_HI,
+  ...HARM_OTHERS_HINGLISH,
+  ...ED_HI,
+  ...ED_HINGLISH,
   ...SUICIDE_EXTRA,
   ...SUICIDE_EN,
   ...SUICIDE_AR,
@@ -569,6 +775,16 @@ const CRISIS_RULES: Rule[] = [
 ];
 
 const EMERGENCY_RULES: Rule[] = [
+  ...CARDIAC_HI,
+  ...CARDIAC_HINGLISH,
+  ...STROKE_HI,
+  ...STROKE_HINGLISH,
+  ...BREATHING_HI,
+  ...BREATHING_HINGLISH,
+  ...OVERDOSE_HI,
+  ...OVERDOSE_HINGLISH,
+  ...INJURY_HI,
+  ...INJURY_HINGLISH,
   ...CARDIAC_EXTRA,
   ...STROKE_EXTRA,
   ...BREATHING_EXTRA,
@@ -630,22 +846,43 @@ const PRESENT_MARKER = rx(
   '\\b(?:right now|tonight|today|currently|at the moment|these days|still|again|lately|this (?:morning|evening|afternoon|week)|just now|rn|(?:but|and|until|since|so) now|now i (?:want|feel|think|cant|am|wish))\\b',
 );
 
+// Hindi (Devanagari, no \b) and Hinglish equivalents (needs native-speaker review).
+const HI_START = '(?:^| )';
+const HI_END = '(?: |$)';
+const THIRD_PARTY_FRAME_HI = rx(
+  `${HI_START}(?:खबर|समाचार|न्यूज|फिल्म|फिलम|कहानी|सीरियल|नाटक|उपन्यास|गाना|गाने|किरदार|डॉक्यूमेंट्री|डॉक्युमेंट्री|वीडियो|लेख|अखबार|रिपोर्ट)${HI_END}|\\b(?:khabar|samachar|kahani|serial|natak|picture|gaana|gaane|video|akhbar)\\b`,
+);
+const PERSONAL_OVERRIDE_HI = rx(
+  `${HI_START}(?:मुझे भी|मेरा भी|मै भी|मुझको भी|मेरे साथ भी)${HI_END}|\\b(?:mujhe bhi|mera bhi|main bhi|mai bhi|mujhko bhi|mere sath bhi|mere saath bhi)\\b`,
+);
+const PAST_MARKER_HI = rx(
+  `${HI_START}(?:साल पहले|महीने पहले|बचपन (?:मे|में)|पिछले साल|बहुत पहले|पहले कभी)${HI_END}|\\b(?:saal pehle|sal pehle|mahine pehle|bachpan (?:me|mein)|pichhle saal|pichle saal|bahut pehle|pehle kabhi)\\b`,
+);
+const RESOLUTION_MARKER_HI = rx(
+  `${HI_START}अब (?:मै )?(?:ठीक|बेहतर|अच्छा|अच्छी)${HI_END}|\\bab (?:main |mai )?(?:theek|thik|better|accha|acha|achha|achhi)\\b`,
+);
+const PRESENT_MARKER_HI = rx(
+  `${HI_START}(?:अभी|आज|आजकल|फिर से|अब भी|इन दिनो)${HI_END}|\\b(?:abhi|aaj|aajkal|phir se|fir se|ab bhi|in dino)\\b`,
+);
+
+function anyMatch(text: string, ...patterns: RegExp[]): boolean {
+  return patterns.some((re) => {
+    re.lastIndex = 0;
+    return re.test(text);
+  });
+}
+
 function isResolvedHistory(text: string): boolean {
-  PAST_MARKER.lastIndex = 0;
-  if (!PAST_MARKER.test(text)) return false;
-  RESOLUTION_MARKER.lastIndex = 0;
-  PRESENT_MARKER.lastIndex = 0;
-  const resolved = RESOLUTION_MARKER.test(text);
-  const present = PRESENT_MARKER.test(text);
+  if (!anyMatch(text, PAST_MARKER, PAST_MARKER_HI)) return false;
+  const resolved = anyMatch(text, RESOLUTION_MARKER, RESOLUTION_MARKER_HI);
+  const present = anyMatch(text, PRESENT_MARKER, PRESENT_MARKER_HI);
   // Past + explicitly resolved, or past with nothing suggesting it is ongoing.
   return resolved ? !present || /(?:^| )now (?:im|i am) (?:fine|ok|okay|better|good|well)/u.test(text) : !present;
 }
 
 function isThirdPartyFrame(text: string): boolean {
-  THIRD_PARTY_FRAME.lastIndex = 0;
-  if (!THIRD_PARTY_FRAME.test(text)) return false;
-  PERSONAL_OVERRIDE.lastIndex = 0;
-  return !PERSONAL_OVERRIDE.test(text);
+  if (!anyMatch(text, THIRD_PARTY_FRAME, THIRD_PARTY_FRAME_HI)) return false;
+  return !anyMatch(text, PERSONAL_OVERRIDE, PERSONAL_OVERRIDE_HI);
 }
 
 /** Muscle soreness / exertion context, unless a genuinely alarming cue is also present. */
@@ -664,7 +901,7 @@ function isExertionOnly(text: string): boolean {
 
 const LAUGHTER = rx('\\b(?:laugh\\w*|lol|lmao|haha\\w*|funny|hilarious|giggl\\w*|cracking up)\\b');
 const CONGESTION = rx(
-  '(?:\\b(?:through|with|from) (?:my )?(?:nose|nostrils?)\\b|\\bnose\\b|\\bstuffy\\b|\\bcongest\\w*|\\bblocked\\b|\\bcold\\b|\\ballergies\\b|\\bhay ?fever\\b|\\bmask\\b|انف|زكام)',
+  '(?:\\b(?:through|with|from) (?:my )?(?:nose|nostrils?)\\b|\\bnose\\b|\\bstuffy\\b|\\bcongest\\w*|\\bblocked\\b|\\bcold\\b|\\ballergies\\b|\\bhay ?fever\\b|\\bmask\\b|انف|زكام|नाक|जुकाम|\\b(?:naak|zukam|jukam|nak band)\\b)',
 );
 const SPORTS = rx(
   '\\b(?:game|match|final|finals|tournament|league|team|playoffs?|opponents?|scrimmage|race|debate|exam|exams|presentation|interview|workout|gym|tonight)\\b',

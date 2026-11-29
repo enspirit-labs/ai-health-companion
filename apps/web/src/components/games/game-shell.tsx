@@ -6,6 +6,8 @@ import { ChevronDown, Clock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/page-header';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 
 export function formatDuration(ms: number): string {
   const totalSeconds = Math.floor(ms / 1000);
@@ -65,6 +67,7 @@ export function GameShell({
   // Open by default: the rules are reference material a first-time player
   // wants alongside the board, not a footnote they have to go looking for.
   const [rulesOpen, setRulesOpen] = useState(true);
+  const m = useMessages(gamesMessages).shell;
 
   return (
     <main id="main-content" className="flex flex-1 flex-col">
@@ -84,7 +87,7 @@ export function GameShell({
             <Clock className="size-3.5" />
             {formatDuration(elapsedMs)}
           </span>
-          <Badge variant="secondary">{difficulty === 'EASY' ? 'Gentle' : 'Standard'}</Badge>
+          <Badge variant="secondary">{difficulty === 'EASY' ? m.gentle : m.standard}</Badge>
         </div>
 
         {/* Single column on mobile (board, then rules, stacked); from lg up,
@@ -108,7 +111,7 @@ export function GameShell({
               aria-expanded={rulesOpen}
               className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm font-medium"
             >
-              How to play
+              {m.howToPlay}
               <ChevronDown
                 className={cn('size-4 shrink-0 transition-transform', rulesOpen && 'rotate-180')}
                 aria-hidden="true"

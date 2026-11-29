@@ -13,10 +13,8 @@ import { classifyFacing, type FacingResult } from '@/lib/cv/facing-direction';
 import { chooseGuidanceCue } from '@/lib/cv/guidance-cue';
 import {
   ABSENT_CUE_KEY,
-  ABSENT_HINT,
   classifyOccupancy,
   CROWDED_CUE_KEY,
-  CROWDED_HINT,
   EMPTY_OCCUPANCY,
   type OccupancyResult,
 } from '@/lib/cv/occupancy';
@@ -32,6 +30,8 @@ import {
   type WalkingSessionSummary,
 } from '@/lib/cv/walking-posture-session';
 import { useSpeechCue } from '@/lib/voice/use-speech-cue';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { movementTestMessages } from '@/lib/i18n/messages/movement-tests';
 import { cameraErrorMessage, requestCameraStream, type MediaAccessError } from '@/lib/media/user-media';
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 
@@ -78,15 +78,6 @@ const NO_REGIONS: PoseVisibilityResult = {
 
 const NOT_FACING: FacingResult = { direction: 'unknown', isFacingForward: false };
 const NO_POSTURE: WalkingPostureResult = { measured: false, faults: [], primary: null, score: 0 };
-
-/** Human-readable summary line for each persistent fault in the review panel. */
-const FAULT_SUMMARY_TEXT: Record<string, string> = {
-  'shoulder-tilt': 'Your shoulders stayed uneven while walking',
-  'hip-drop': 'One hip dropped as you walked',
-  'lateral-lean': 'Your trunk leaned to one side',
-  'head-forward': 'Your head was carried off-centre',
-  'trunk-flexion': 'You walked hunched forward',
-};
 
 function pickSupportedMimeType(): string | undefined {
   if (typeof MediaRecorder === 'undefined') return undefined;
@@ -179,6 +170,15 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
   const [summary, setSummary] = useState<WalkingSessionSummary | null>(null);
 
   const voice = useSpeechCue();
+  const messages = useMessages(movementTestMessages);
+  const m = messages.walking;
+  const cam = messages.camera;
+  // The rAF loop and recorder callbacks are set up ahead of time; they read the
+  // current language's strings through this ref.
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const setFlowBoth = useCallback((next: Flow) => {
     flowRef.current = next;
@@ -240,7 +240,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
         if (!cancelled) {
           setCameraError({
             kind: 'unavailable',
-            message: 'Could not load the pose-tracking model. Try reloading the page.',
+            message: messagesRef.current.camera.poseModelError,
           });
         }
       });
@@ -300,20 +300,21 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
       setFlowBoth('review');
       streamRef.current?.getTracks().forEach((t) => t.stop());
       // Spoken wrap-up: name the main fault, or confirm a clean walk.
+      const wm = messagesRef.current.walking;
       if (result.rating === 'inconclusive') {
-        voice.sayNow('I could not see you well enough to check your posture');
+        voice.sayNow(wm.couldNotSee);
       } else if (result.persistentFaults.length > 0) {
         const worst = result.persistentFaults[0].kind;
-        voice.sayNow(FAULT_SUMMARY_TEXT[worst] ?? 'Check your walking posture');
+        voice.sayNow(wm.faultSummary[worst] ?? wm.checkPosture);
       } else {
-        voice.sayNow('Nice walking posture');
+        voice.sayNow(wm.niceWalking);
       }
     };
 
     recorder.start();
     setFlowBoth('recording');
     setElapsedSeconds(0);
-    voice.sayNow("Let's start — walk normally");
+    voice.sayNow(messagesRef.current.walking.letsStart);
 
     timerRef.current = setInterval(() => {
       setElapsedSeconds((s) => {
@@ -454,7 +455,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
                 started: false,
                 occupancy: occupancyResult,
               });
-              if (!cue.ok) voice.cue(cue.key, cue.text);
+              if (!cue.ok) voice.cue(cue.key, messagesRef.current.camera.guidanceCue(cue));
 
               if (positionOk) {
                 if (positionHeldSinceRef.current == null) positionHeldSinceRef.current = now;
@@ -479,16 +480,16 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
             // which is the incentive to fix it quickly.
             if (occupancyResult.personCount === 0) {
               setPosture(NO_POSTURE);
-              voice.cue(ABSENT_CUE_KEY, ABSENT_HINT);
+              voice.cue(ABSENT_CUE_KEY, messagesRef.current.camera.absent);
             } else if (crowded) {
               setPosture(NO_POSTURE);
-              voice.cue(CROWDED_CUE_KEY, CROWDED_HINT);
+              voice.cue(CROWDED_CUE_KEY, messagesRef.current.camera.crowded);
             } else {
               // Grade posture every inference tick and coach the worst fault.
               const frame = analyzeWalkingPosture(landmarks);
               setPosture(frame);
               sessionRef.current = updateWalkingSession(sessionRef.current, frame);
-              if (frame.primary) voice.cue(frame.primary.kind, frame.primary.hint);
+              if (frame.primary) voice.cue(frame.primary.kind, messagesRef.current.walking.faultHint(frame.primary));
             }
           }
         }
@@ -569,12 +570,12 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
           <div className="w-full max-w-lg rounded-xl border p-4">
             {summary.rating === 'inconclusive' ? (
               <p className="text-sm text-muted-foreground">
-                Couldn’t see your body well enough to check your posture — retake if you’d like a posture read.
+                {m.inconclusive}
               </p>
             ) : (
               <>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm font-medium">Walking posture</span>
+                  <span className="text-sm font-medium">{m.walkingPosture}</span>
                   <span
                     className={cn(
                       'text-2xl font-bold tabular-nums',
@@ -586,12 +587,12 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
                   </span>
                 </div>
                 {clean ? (
-                  <p className="mt-2 text-sm text-status-good">No posture problems detected — nice walking form.</p>
+                  <p className="mt-2 text-sm text-status-good">{m.clean}</p>
                 ) : (
                   <ul className="mt-2 flex flex-col gap-1">
                     {summary.persistentFaults.map((fault) => (
                       <li key={fault.kind} className="text-sm text-destructive">
-                        • {FAULT_SUMMARY_TEXT[fault.kind] ?? fault.kind}
+                        • {m.faultSummary[fault.kind] ?? fault.kind}
                       </li>
                     ))}
                   </ul>
@@ -603,10 +604,10 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
 
         <div className="flex gap-2">
           <Button variant="outline" disabled={isSubmitting || isExtracting} onClick={handleRetake}>
-            <RotateCcw className="size-4" /> Retake
+            <RotateCcw className="size-4" /> {m.retake}
           </Button>
           <Button disabled={isSubmitting || isExtracting} onClick={handleUseRecording}>
-            {isExtracting ? 'Preparing…' : isSubmitting ? 'Uploading…' : 'Use this recording'}
+            {isExtracting ? m.preparing : isSubmitting ? m.uploading : m.useRecording}
           </Button>
         </div>
       </div>
@@ -615,7 +616,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
 
   const setup = flow === 'idle' || flow === 'positioning' || flow === 'countdown';
   const recording = flow === 'recording';
-  const lightingWarning = lighting && !lighting.ok ? lighting.hint : null;
+  const lightingWarning = lighting && !lighting.ok ? cam.lightingHint(lighting) : null;
   const showFacingWarning = regions.torso && !facing.isFacingForward;
   // The live posture fault to flag in red while walking.
   const postureFault = recording ? posture.primary : null;
@@ -628,7 +629,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
   // Present, but only part of the body fits. Red rather than a soft warning:
   // the missing regions are the ones the posture grader needs.
   const partialWarning = !absentWarning && occupancy.personCount > 0 && regions.missing.length > 0 && flow !== 'idle';
-  const partialHint = `Step back — I can't see your ${regions.missing.join(', ')}`;
+  const partialHint = m.partial(regions.missing);
   // Any state where we cannot assess the user at all.
   const blockingWarning = absentWarning || crowdedWarning || partialWarning;
 
@@ -637,19 +638,19 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
   // Occupancy outranks the posture fault: a fault measured off the wrong body,
   // or off no body, isn't worth showing.
   function currentStatusText(): string {
-    if (!cameraReady) return 'Starting camera…';
-    if (!poseReady) return 'Loading pose tracking…';
-    if (absentWarning) return ABSENT_HINT;
-    if (crowdedWarning) return CROWDED_HINT;
+    if (!cameraReady) return cam.startingCamera;
+    if (!poseReady) return cam.loadingPose;
+    if (absentWarning) return cam.absent;
+    if (crowdedWarning) return cam.crowded;
     if (partialWarning) return partialHint;
-    if (flow === 'idle') return 'Tap “Enable voice & begin” when you’re ready.';
-    if (flow === 'countdown') return 'Hold still — starting…';
+    if (flow === 'idle') return m.tapToBegin(m.enableVoiceBegin);
+    if (flow === 'countdown') return cam.holdStill;
     if (recording) {
-      return postureFault ? postureFault.hint : `Walking… ${elapsedSeconds}s / ${MAX_DURATION_SECONDS}s`;
+      return postureFault ? m.faultHint(postureFault) : m.walkingProgress(elapsedSeconds, MAX_DURATION_SECONDS);
     }
     if (lightingWarning) return lightingWarning;
-    if (showFacingWarning) return 'Turn to face the camera straight on';
-    return 'Great — hold that position, counting you in…';
+    if (showFacingWarning) return cam.turnStraightOn;
+    return cam.holdPosition;
   }
 
   const statusText = currentStatusText();
@@ -669,11 +670,11 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
            wrong body — or off no body — isn't worth showing. */
         absentWarning ? (
           <div className="bg-destructive px-3 py-2 text-center text-sm font-semibold text-destructive-foreground">
-            {ABSENT_HINT}
+            {cam.absent}
           </div>
         ) : crowdedWarning ? (
           <div className="bg-destructive px-3 py-2 text-center text-sm font-semibold text-destructive-foreground">
-            {CROWDED_HINT}
+            {cam.crowded}
           </div>
         ) : partialWarning ? (
           <div className="bg-destructive px-3 py-2 text-center text-sm font-semibold text-destructive-foreground">
@@ -682,7 +683,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
         ) : /* Live posture fault — red, and takes priority over setup warnings. */
         postureFault ? (
           <div className="bg-destructive px-3 py-2 text-center text-sm font-semibold text-destructive-foreground">
-            {postureFault.label} — {postureFault.hint}
+            {m.faultLabel(postureFault)} — {m.faultHint(postureFault)}
           </div>
         ) : setup && lightingWarning ? (
           <div className="bg-status-warning px-3 py-2 text-center text-sm font-semibold text-black">
@@ -690,7 +691,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
           </div>
         ) : setup && showFacingWarning ? (
           <div className="bg-status-warning px-3 py-2 text-center text-sm font-semibold text-black">
-            Face the camera directly
+            {cam.faceDirectly}
           </div>
         ) : null
       }
@@ -700,10 +701,10 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
             <div className="cam-full:text-white">
               <RegionChecklist
                 items={[
-                  { key: 'head', label: 'Head', confirmed: regions.head },
-                  { key: 'torso', label: 'Torso', confirmed: regions.torso },
-                  { key: 'arms', label: 'Arms', confirmed: regions.arms },
-                  { key: 'legs', label: 'Legs', confirmed: regions.legs },
+                  { key: 'head', label: cam.regions.head, confirmed: regions.head },
+                  { key: 'torso', label: cam.regions.torso, confirmed: regions.torso },
+                  { key: 'arms', label: cam.regions.arms, confirmed: regions.arms },
+                  { key: 'legs', label: cam.regions.legs, confirmed: regions.legs },
                 ]}
               />
             </div>
@@ -726,11 +727,11 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
       controls={
         flow === 'idle' ? (
           <Button disabled={!cameraReady || !poseReady} onClick={handleBegin}>
-            <Volume2 className="size-4" /> {!cameraReady || !poseReady ? 'Preparing…' : 'Enable voice & begin'}
+            <Volume2 className="size-4" /> {!cameraReady || !poseReady ? m.preparing : m.enableVoiceBegin}
           </Button>
         ) : recording ? (
           <Button variant="destructive" onClick={handleStop}>
-            <Square className="size-4" /> Stop recording
+            <Square className="size-4" /> {m.stopRecording}
           </Button>
         ) : null
       }
@@ -743,7 +744,7 @@ export function WalkingCapture({ isSubmitting, onCaptureFrames, promptText }: Pr
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={cam.liveCameraPreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
       <canvas ref={overlayRef} aria-hidden="true" className={cn(CAMERA_OVERLAY_CLASS, 'scale-x-[-1]')} />

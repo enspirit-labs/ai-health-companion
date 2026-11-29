@@ -4,15 +4,14 @@ import type { AssessmentState } from '@aidoctor/shared';
 
 import { CompletionCard } from '@/components/completion-card';
 import { PostureCapture, type PostureCaptureOrientation } from '@/components/posture-capture';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 // Mirrors eye-assessment-flow.tsx's DIRECTIONS pattern — one entry per
 // capture step, driving both the on-screen prompt and which mediaAsset
 // captureLabel marks that step done.
-const STEPS: Array<{ key: PostureCaptureOrientation; prompt: string }> = [
-  { key: 'front', prompt: 'Stand facing the camera, arms relaxed at your sides' },
-  { key: 'left', prompt: 'Turn to your left side, keep your posture natural' },
-  { key: 'right', prompt: 'Turn to your right side, keep your posture natural' },
-];
+// Prompts live in the message file, under postureFlow.steps[key].
+const STEPS: Array<{ key: PostureCaptureOrientation }> = [{ key: 'front' }, { key: 'left' }, { key: 'right' }];
 
 interface Props {
   state: AssessmentState;
@@ -24,18 +23,19 @@ interface Props {
 
 export function PostureAssessmentFlow({ state, isUploading, isCompleting, onCapture, onComplete }: Props) {
   const { mediaAssets, isReadyToComplete } = state;
+  const messages = useMessages(cameraAssessmentMessages);
 
   const nextStep = STEPS.find((step) => !mediaAssets.some((m) => m.captureLabel === step.key));
   if (nextStep) {
     return (
       <div className="flex flex-col items-center gap-4">
         <p className="text-xs text-muted-foreground">
-          Photo {mediaAssets.length + 1} of {STEPS.length}
+          {messages.common.photoStep(mediaAssets.length + 1, STEPS.length)}
         </p>
         <PostureCapture
           key={nextStep.key}
           isSubmitting={isUploading}
-          promptText={nextStep.prompt}
+          promptText={messages.postureFlow.steps[nextStep.key]}
           orientation={nextStep.key}
           onCapture={(blob) => onCapture(blob, nextStep.key)}
         />
@@ -45,8 +45,8 @@ export function PostureAssessmentFlow({ state, isUploading, isCompleting, onCapt
 
   return (
     <CompletionCard
-      title="All photos captured. Ready to see your result."
-      actionLabel="Get my result"
+      title={messages.postureFlow.complete}
+      actionLabel={messages.common.getMyResult}
       isActionDisabled={!isReadyToComplete}
       isActionPending={isCompleting}
       onAction={onComplete}

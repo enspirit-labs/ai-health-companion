@@ -6,7 +6,8 @@ import { z } from 'zod';
 import {
   AiStructuredOutputSchema,
   PinpointContentSchema,
-  OUTPUT_FILTER_FALLBACK,
+  outputFilterFallbackFor,
+  outputLanguageInstruction,
   RED_FLAG_CATEGORIES,
   collectAssessmentText,
   fallbackAssessmentOutput,
@@ -14,6 +15,8 @@ import {
   hasMedicationAdvice,
   kindForRedFlagCategory,
   type AiStructuredOutput,
+  type OutputLanguage,
+  type OutputSurface,
 } from '@aidoctor/shared';
 
 import {
@@ -52,6 +55,12 @@ const PINPOINT_SCHEMA = {
       items: { type: 'string' },
       description:
         'Single words or very short terms (1-2 words) that all belong to the category, ordered from hardest to place first to most giveaway last.',
+    },
+    acceptedAnswers: {
+      type: 'array',
+      items: { type: 'string' },
+      description:
+        'Other correct ways to name the theme, e.g. its English and romanised-Hindi forms when the theme is in Hindi. Empty when not asked for.',
     },
   },
   required: ['theme', 'clues'],
@@ -143,6 +152,12 @@ function describeSchemaIssues(issues: ReadonlyArray<{ path: PropertyKey[]; code:
   return issues.map((issue) => `${issue.path.map(String).join('.') || '(root)'}:${issue.code}`).join(', ');
 }
 
+/** Appends the output-language instruction to a system prompt; English prompts are unchanged. */
+function withOutputLanguage(systemPrompt: string, language: OutputLanguage | undefined, surface: OutputSurface): string {
+  const instruction = outputLanguageInstruction(language, surface);
+  return instruction ? `${systemPrompt}\n\n${instruction}` : systemPrompt;
+}
+
 /**
  * Real AI reasoning via the Claude API. Activated automatically once
  * ANTHROPIC_API_KEY is set — see AiModule's provider factory. Uses
@@ -195,15 +210,22 @@ export class AnthropicAiProvider implements AiProvider {
   }
 
   reason(request: AiReasoningRequest): Promise<AiStructuredOutput> {
-    return this.generateFiltered('assessment', () => this.reasonOnce(request), collectAssessmentText, fallbackAssessmentOutput);
+    const localized = { ...request, systemPrompt: withOutputLanguage(request.systemPrompt, request.language, 'assessment') };
+    return this.generateFiltered(
+      'assessment',
+      () => this.reasonOnce(localized),
+      collectAssessmentText,
+      (last) => fallbackAssessmentOutput(last, request.language),
+    );
   }
 
   summarize(request: AiSummaryRequest): Promise<AiSummaryResult> {
+    const localized = { ...request, systemPrompt: withOutputLanguage(request.systemPrompt, request.language, 'summary') };
     return this.generateFiltered(
       'summary',
-      () => this.summarizeOnce(request),
+      () => this.summarizeOnce(localized),
       (result) => [result.summary],
-      () => ({ summary: OUTPUT_FILTER_FALLBACK.summary }),
+      () => ({ summary: outputFilterFallbackFor(request.language).summary }),
     );
   }
 
@@ -212,7 +234,7 @@ export class AnthropicAiProvider implements AiProvider {
       'chat',
       () => this.chatOnce(request),
       (result) => [result.reply],
-      () => ({ reply: OUTPUT_FILTER_FALLBACK.chat }),
+      () => ({ reply: outputFilterFallbackFor(request.language).chat }),
       { blockMedication: true },
     );
   }
@@ -317,7 +339,8 @@ export class AnthropicAiProvider implements AiProvider {
     return { summary: (parsed as { summary: string }).summary };
   }
 
-  async generatePulseGame({ vibe, difficulty, systemPrompt }: AiPulseGameRequest): Promise<AiPulseGameResult> {
+  async generatePulseGame({ vibe, difficulty, systemPrompt: basePrompt, language }: AiPulseGameRequest): Promise<AiPulseGameResult> {
+    const systemPrompt = withOutputLanguage(basePrompt, language, 'pulseGame');
     const model = this.config.get<string>('ANTHROPIC_MODEL')!;
     const clueCount = difficulty === 'EASY' ? 3 : 5;
     const themeHint = vibe.dayTags.length > 0 ? `, especially around: ${vibe.dayTags.join(', ')}` : '';

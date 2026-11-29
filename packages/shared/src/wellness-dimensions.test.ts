@@ -2,10 +2,37 @@ import { describe, expect, it } from 'vitest';
 import { ASSESSMENT_TYPES } from './assessment-types';
 import {
   ASSESSMENT_TYPE_TO_DIMENSION,
+  EXCLUDED_FROM_OVERALL_SCORE,
   WELLNESS_DIMENSION_KEYS,
   assessmentTypesForDimension,
   computeWellnessSummary,
 } from './wellness-dimensions';
+
+describe('Vitals in the wellness summary', () => {
+  it('gives Vitals its own dimension', () => {
+    expect(ASSESSMENT_TYPE_TO_DIMENSION.VITALS).toBe('vitals');
+  });
+
+  it('keeps Vitals out of the overall score until it is validated', () => {
+    expect(EXCLUDED_FROM_OVERALL_SCORE).toContain('VITALS');
+  });
+
+  it('shows the Vitals score on its own dimension without moving the overall score', () => {
+    const summary = computeWellnessSummary([
+      { type: 'VITALS', score: 25 },
+      { type: 'FACE', score: 80 },
+    ]);
+    expect(summary.dimensions.find((d) => d.key === 'vitals')?.score).toBe(25);
+    expect(summary.overallScore).toBe(80);
+    expect(summary.includedTypes).toEqual(['FACE']);
+  });
+
+  it('has no overall score when Vitals is the only completed assessment', () => {
+    const summary = computeWellnessSummary([{ type: 'VITALS', score: 85 }]);
+    expect(summary.overallScore).toBeNull();
+    expect(summary.dimensions.find((d) => d.key === 'vitals')?.score).toBe(85);
+  });
+});
 
 const scoreOf = (summary: ReturnType<typeof computeWellnessSummary>, key: string) =>
   summary.dimensions.find((d) => d.key === key)?.score;

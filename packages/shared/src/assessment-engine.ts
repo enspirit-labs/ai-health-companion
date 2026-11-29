@@ -108,6 +108,11 @@ export const AssessmentResultSchema = AiStructuredOutputSchema.extend({
   reportId: z.string().uuid().optional(),
   /** True when the deterministic support-card rule fired (FULL Mental Wellness only). */
   supportCard: z.boolean().optional(),
+  /**
+   * Vitals Scan only: the user asked for an AI explanation but the
+   * AI call failed. The rule-based result is still saved and returned.
+   */
+  explanationUnavailable: z.boolean().optional(),
 });
 export type AssessmentResult = z.infer<typeof AssessmentResultSchema>;
 
@@ -127,4 +132,7 @@ export const ASSESSMENT_INPUT_MODE_MAP: Record<AssessmentType, AssessmentInputMo
   SQUATS: 'INTERACTIVE_TEST',
   MENTAL_WELLNESS: 'QUESTIONNAIRE',
   LIFESTYLE: 'QUESTIONNAIRE',
+  // Camera-driven, but only derived numbers reach the server — no media at all,
+  // so the media-upload endpoint refuses it.
+  VITALS: 'INTERACTIVE_TEST',
 };

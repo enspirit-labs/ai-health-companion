@@ -1,34 +1,37 @@
+'use client';
+
 import { Lightbulb } from 'lucide-react';
 import type { AiRecommendation } from '@aidoctor/shared';
 
 import { Badge } from '@/components/ui/badge';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
 import { cn } from '@/lib/utils';
 
 export const RECOMMENDATION_PRIORITY_CONFIG: Record<
   'HIGH' | 'MEDIUM' | 'LOW',
-  { badgeVariant: 'serious' | 'warning' | 'outline'; label: string; border: string; iconWrap: string }
+  { badgeVariant: 'serious' | 'warning' | 'outline'; border: string; iconWrap: string }
 > = {
   HIGH: {
     badgeVariant: 'serious',
-    label: 'High priority',
     border: 'border-l-status-serious bg-status-serious/[0.05]',
     iconWrap: 'bg-status-serious/15 text-status-serious',
   },
   MEDIUM: {
     badgeVariant: 'warning',
-    label: 'Medium priority',
     border: 'border-l-status-warning bg-status-warning/[0.05]',
     iconWrap: 'bg-status-warning/15 text-[#8a6200] dark:text-status-warning',
   },
   LOW: {
     badgeVariant: 'outline',
-    label: 'Low priority',
     border: 'border-l-border',
     iconWrap: 'bg-muted text-muted-foreground',
   },
 };
 
 export function RecommendationsList({ recommendations }: { recommendations: AiRecommendation[] }) {
+  // Priority labels are shared with the dashboard feed.
+  const priorityLabels = useMessages(dashboardMessages).feed.priority;
   if (recommendations.length === 0) return null;
 
   return (
@@ -43,7 +46,7 @@ export function RecommendationsList({ recommendations }: { recommendations: AiRe
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold">{rec.title}</p>
-                <Badge variant={config.badgeVariant}>{config.label}</Badge>
+                <Badge variant={config.badgeVariant}>{priorityLabels[rec.priority]}</Badge>
               </div>
               <p className="text-sm text-muted-foreground">{rec.detail}</p>
             </div>

@@ -12,6 +12,8 @@ import { ErrorState } from '@/components/error-state';
 import { LoadingState } from '@/components/loading-state';
 import { Progress } from '@/components/ui/progress';
 import { TechniqueNote } from '@/components/technique-note';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
 import { cn } from '@/lib/utils';
 import { useDashboardStreak } from '@/lib/dashboard/use-dashboard';
 
@@ -24,30 +26,34 @@ import { useDashboardStreak } from '@/lib/dashboard/use-dashboard';
 function streakBadge(
   currentStreak: number,
   lapsed: boolean,
-): { variant: 'good' | 'warning' | 'secondary'; label: string } {
+): { variant: 'good' | 'warning' | 'secondary'; label: StreakBadgeKey } {
   // No-blame re-entry after a lapse — needs clinician review.
-  if (lapsed) return { variant: 'secondary', label: 'Welcome back' };
-  if (currentStreak >= 7) return { variant: 'good', label: 'On a roll' };
-  if (currentStreak >= 1) return { variant: 'warning', label: 'Keep it going' };
-  return { variant: 'secondary', label: 'Start today' };
+  if (lapsed) return { variant: 'secondary', label: 'welcomeBack' };
+  if (currentStreak >= 7) return { variant: 'good', label: 'onARoll' };
+  if (currentStreak >= 1) return { variant: 'warning', label: 'keepItGoing' };
+  return { variant: 'secondary', label: 'startToday' };
 }
 
+type StreakMessages = (typeof dashboardMessages)['en']['streak'];
+type StreakBadgeKey = keyof StreakMessages['badges'];
+
 const STREAK_MILESTONES = [
-  { days: 3, label: 'Star', emoji: '⭐' },
-  { days: 5, label: 'Superstar', emoji: '🌟' },
-  { days: 7, label: 'Champion', emoji: '🏆' },
-  { days: 31, label: 'Icon', emoji: '🏅' },
-  { days: 50, label: 'Hall of Fame', emoji: '🔥' },
-  { days: 100, label: 'Invincible', emoji: '🛡️' },
-  { days: 150, label: 'Legend', emoji: '⚔️' },
-  { days: 200, label: 'Golden', emoji: '🥇' },
-  { days: 250, label: 'Visionary', emoji: '🔭' },
-  { days: 300, label: 'Supreme', emoji: '💎' },
-  { days: 365, label: 'Interstellar', emoji: '🌌' },
-] as const;
+  { days: 3, label: 'star', emoji: '⭐' },
+  { days: 5, label: 'superstar', emoji: '🌟' },
+  { days: 7, label: 'champion', emoji: '🏆' },
+  { days: 31, label: 'icon', emoji: '🏅' },
+  { days: 50, label: 'hallOfFame', emoji: '🔥' },
+  { days: 100, label: 'invincible', emoji: '🛡️' },
+  { days: 150, label: 'legend', emoji: '⚔️' },
+  { days: 200, label: 'golden', emoji: '🥇' },
+  { days: 250, label: 'visionary', emoji: '🔭' },
+  { days: 300, label: 'supreme', emoji: '💎' },
+  { days: 365, label: 'interstellar', emoji: '🌌' },
+] as const satisfies readonly { days: number; label: keyof StreakMessages['milestones']; emoji: string }[];
 
 export function StreakCard({ showConfetti = false }: { showConfetti?: boolean }) {
   const streak = useDashboardStreak();
+  const t = useMessages(dashboardMessages).streak;
   const badge = streak.data ? streakBadge(streak.data.currentStreak, streak.data.lapsed) : null;
   const currentMilestoneRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(showConfetti);
@@ -108,41 +114,39 @@ export function StreakCard({ showConfetti = false }: { showConfetti?: boolean })
           <Flame className="size-5" aria-hidden="true" />
         </div>
         <div className="space-y-0.5">
-          <CardTitle className="text-base">Daily streak</CardTitle>
+          <CardTitle className="text-base">{t.title}</CardTitle>
           <CardDescription>
-            {streak.data?.lapsed
-              ? 'Good to see you again. Pick up whenever you like.'
-              : 'Check in every day to keep it alive.'}
+            {streak.data?.lapsed ? t.lapsedDescription : t.description}
           </CardDescription>
         </div>
         {canCheckIn ? (
           <CardAction className="ml-auto">
             <Button asChild size="sm">
               <Link href="/assessments/daily-pulse">
-                Today&apos;s check-in <ArrowRight className="size-3.5" aria-hidden="true" />
+                {t.todaysCheckIn} <ArrowRight className="size-3.5" aria-hidden="true" />
               </Link>
             </Button>
           </CardAction>
         ) : beforeWindow ? (
-          <span className="ml-auto text-xs text-muted-foreground">Available at 9 am</span>
+          <span className="ml-auto text-xs text-muted-foreground">{t.availableAt9}</span>
         ) : null}
       </CardHeader>
       <CardContent>
         {streak.isLoading ? (
-          <LoadingState label="Loading your streak…" />
+          <LoadingState label={t.loading} />
         ) : streak.isError ? (
-          <ErrorState description="Could not load your streak." onRetry={() => streak.refetch()} />
+          <ErrorState description={t.error} onRetry={() => streak.refetch()} />
         ) : streak.data && badge ? (
           <div className="flex flex-col gap-3">
             <div className="flex items-baseline gap-2">
               <p className="text-4xl font-semibold tabular-nums">{streak.data.currentStreak}</p>
-              <p className="text-sm text-muted-foreground">{streak.data.currentStreak === 1 ? 'day' : 'days'} in a row</p>
+              <p className="text-sm text-muted-foreground">{t.daysInARow(streak.data.currentStreak)}</p>
               <Badge variant={badge.variant} className="ml-auto">
-                {badge.label}
+                {t.badges[badge.label]}
               </Badge>
             </div>
             <p className="text-sm text-muted-foreground">
-              {streak.data.totalActiveDays} active {streak.data.totalActiveDays === 1 ? 'day' : 'days'} in total
+              {t.totalActiveDays(streak.data.totalActiveDays)}
             </p>
             <MilestoneProgress currentStreak={streak.data.currentStreak} />
             <p className="text-xs text-muted-foreground">
@@ -174,13 +178,14 @@ function getMilestoneWindow(currentStreak: number) {
 }
 
 function MilestoneProgress({ currentStreak }: { currentStreak: number }) {
+  const t = useMessages(dashboardMessages).streak;
   const { next, prevDay, nextDay } = getMilestoneWindow(currentStreak);
   const progressPct = next && nextDay !== null
     ? Math.min(100, ((currentStreak - prevDay) / (nextDay - prevDay)) * 100)
     : 100;
   const ariaLabel = next
-    ? `${currentStreak - prevDay} of ${(nextDay ?? 0) - prevDay} days toward ${next.label}`
-    : 'All milestones achieved';
+    ? t.progressLabel(currentStreak - prevDay, (nextDay ?? 0) - prevDay, t.milestones[next.label])
+    : t.allMilestonesAchieved;
 
   return <Progress value={progressPct} aria-label={ariaLabel} />;
 }
@@ -190,17 +195,19 @@ function MilestoneProgress({ currentStreak }: { currentStreak: number }) {
  * the days already logged still count. Needs clinician review.
  */
 function WelcomeBackSubtext() {
-  return <>A quick check-in today is plenty. The days you&apos;ve already logged still count.</>;
+  const t = useMessages(dashboardMessages).streak;
+  return <>{t.welcomeBackSubtext}</>;
 }
 
 function MilestoneSubtext({ currentStreak, completedToday }: { currentStreak: number; completedToday: boolean }) {
+  const t = useMessages(dashboardMessages).streak;
   const { next, nextDay } = getMilestoneWindow(currentStreak);
-  if (completedToday) return <>You&apos;ve checked in today — nice work.</>;
+  if (completedToday) return <>{t.checkedInToday}</>;
   if (next && nextDay !== null) {
     const remaining = nextDay - currentStreak;
-    return <>{remaining} more {remaining === 1 ? 'day' : 'days'} to {next.label}</>;
+    return <>{t.moreDaysTo(remaining, t.milestones[next.label])}</>;
   }
-  return <>All milestones achieved — legendary!</>;
+  return <>{t.allMilestonesLegendary}</>;
 }
 
 function MilestoneBadgeRow({
@@ -210,6 +217,7 @@ function MilestoneBadgeRow({
   currentStreak: number;
   currentMilestoneRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const t = useMessages(dashboardMessages).streak;
   const { current } = getMilestoneWindow(currentStreak);
 
   return (
@@ -217,11 +225,12 @@ function MilestoneBadgeRow({
       {STREAK_MILESTONES.map((milestone) => {
         const earned = currentStreak >= milestone.days;
         const isCurrent = current?.days === milestone.days;
+        const label = t.milestones[milestone.label];
         return (
           <div
             key={milestone.days}
             ref={isCurrent ? currentMilestoneRef : undefined}
-            aria-label={`${milestone.label} — ${earned ? 'earned' : `unlock at ${milestone.days} days`}`}
+            aria-label={earned ? t.milestoneEarned(label) : t.milestoneLocked(label, milestone.days)}
             className={cn(
               'relative flex shrink-0 flex-col items-center gap-1 rounded-xl px-3 py-2 transition-all',
               earned ? 'badge-shimmer' : '',
@@ -237,8 +246,8 @@ function MilestoneBadgeRow({
             >
               {milestone.emoji}
             </span>
-            <span className="relative z-10 text-[12px] font-medium tabular-nums">{milestone.days}d</span>
-            <span className="relative z-10 whitespace-nowrap text-[12px] leading-tight text-muted-foreground">{milestone.label}</span>
+            <span className="relative z-10 text-[14px] font-medium tabular-nums">{t.daysShort(milestone.days)}</span>
+            <span className="relative z-10 whitespace-nowrap text-[14px] leading-tight text-muted-foreground">{label}</span>
           </div>
         );
       })}

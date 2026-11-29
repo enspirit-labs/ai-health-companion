@@ -2,7 +2,7 @@
 
 import { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ASSESSMENT_LABELS, type AssessmentType } from '@aidoctor/shared';
+import type { AssessmentType, CompleteAssessmentInput, VitalsResult } from '@aidoctor/shared';
 import { Construction, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -24,6 +24,7 @@ import { PostureAssessmentFlow } from '@/components/posture-assessment-flow';
 import { QuestionFlow } from '@/components/questionnaire/question-flow';
 import { SquatsTest } from '@/components/squats-test';
 import { TeethCapture } from '@/components/teeth-capture';
+import { VitalsFlow } from '@/components/vitals/vitals-flow';
 import { VoiceCapture } from '@/components/voice-capture';
 import { WalkingCapture } from '@/components/walking-capture';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,11 @@ import { isAiConsentRequiredError } from '@/lib/consent/ai-consent';
 import { ASSESSMENT_ICONS } from '@/lib/assessments/assessment-icons';
 import { assessmentTypeFromSlug } from '@/lib/assessments/type-slug';
 import { getPoseLandmarker } from '@/lib/cv/pose-loader';
+import { useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { localizeQuestion } from '@/lib/i18n/messages/assessment-questions';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
+import { vitalsMessages } from '@/lib/i18n/messages/vitals';
 import {
   useAnswerAssessmentQuestion,
   useAssessmentState,
@@ -41,16 +47,6 @@ import {
   useStartAssessment,
   useUploadAssessmentMedia,
 } from "@/lib/assessments/use-assessment";
-
-// Overrides the generic single-photo capture heading for types where "Position
-// your face inside the circle" doesn't quite fit. Types not listed keep the
-// component's default framing.
-const CAMERA_CAPTURE_PROMPTS: Partial<Record<AssessmentType, string>> = {
-  TEETH: "Smile with your teeth visible, centered in the circle",
-  HAIR: "Show your hair and scalp, centered in the circle",
-  SKIN: "Show a clear patch of skin, centered in the circle",
-  TONGUE: "Stick out your tongue, centered in the circle",
-};
 
 // Assessment types that use the FaceLandmarker mesh capture-gate (instead of
 // the generic bounding-box FaceCapture) and which face regions must be
@@ -83,6 +79,14 @@ export default function AssessmentPage({
 }) {
   const { type: slug } = use(params);
   const assessmentType = assessmentTypeFromSlug(slug);
+  const t = useMessages(assessmentsMessages).page;
+  const vitalsCopy = useMessages(vitalsMessages);
+  const assessmentLabels = useMessages(wellnessLabelMessages).assessmentLabels;
+  const { language } = useLanguage();
+  // Overrides the generic single-photo capture heading for types where "Position
+  // your face inside the circle" doesn't quite fit. Types not listed keep the
+  // component's default framing.
+  const capturePrompt = assessmentType ? t.capturePrompts[assessmentType] : undefined;
 
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [notAvailable, setNotAvailable] = useState(false);
@@ -107,19 +111,35 @@ export default function AssessmentPage({
   // capture component's onComplete plus a click) in the same tick would both
   // see it false and send two /complete requests. A ref flips synchronously.
   const completeInFlight = useRef(false);
+  // The completion body waiting behind the AI-consent gate (Vitals only).
+  const pendingCompleteInput = useRef<CompleteAssessmentInput | undefined>(undefined);
 
-  function requestComplete() {
-    if (user && !user.consentAiProcessing) {
+  function requestComplete(input?: CompleteAssessmentInput) {
+    // A Vitals Scan sends nothing to the AI unless the user asked for an
+    // explanation, so only that choice needs AI-processing consent.
+    const needsAi = assessmentType !== 'VITALS' || input?.aiExplanation === true;
+    if (needsAi && user && !user.consentAiProcessing) {
+      pendingCompleteInput.current = input;
       setAiGateOpen(true);
       return;
     }
-    submitComplete();
+    submitComplete(input);
   }
 
-  function submitComplete() {
+  function submitVitals(result: VitalsResult, aiExplanation: boolean) {
+    recordTestResult.mutate(
+      { key: 'vitals', value: result },
+      {
+        onSuccess: () => requestComplete({ aiExplanation }),
+        onError: (error) => toast.error(error instanceof ClientApiError ? error.message : t.genericError),
+      },
+    );
+  }
+
+  function submitComplete(input?: CompleteAssessmentInput) {
     if (completeInFlight.current || complete.data) return;
     completeInFlight.current = true;
-    complete.mutate(undefined, {
+    complete.mutate(input, {
       onSettled: () => {
         completeInFlight.current = false;
       },
@@ -131,7 +151,7 @@ export default function AssessmentPage({
         // The server's message is written for users (e.g. the retryable 503
         // from a provider failure); anything else gets a generic line.
         toast.error(
-          error instanceof ClientApiError ? error.message : 'Something went wrong. Please try again.',
+          error instanceof ClientApiError ? error.message : t.genericError,
         );
       },
     });
@@ -206,10 +226,10 @@ export default function AssessmentPage({
     return (
       <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
         <p role="alert" className="text-lg font-medium">
-          Unknown assessment
+          {t.unknown}
         </p>
         <Button asChild variant="outline">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href="/dashboard">{t.backToDashboard}</Link>
         </Button>
       </main>
     );
@@ -220,14 +240,13 @@ export default function AssessmentPage({
       <main id="main-content" className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center">
         <Construction aria-hidden="true" className="size-10 text-muted-foreground" />
         <p role="status" className="text-lg font-medium">
-          {ASSESSMENT_LABELS[assessmentType]} is coming soon
+          {t.comingSoon(assessmentLabels[assessmentType])}
         </p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          This module hasn&apos;t been built yet. Check back later, or try one
-          of the assessments already available from your dashboard.
+          {t.comingSoonBody}
         </p>
         <Button asChild variant="outline">
-          <Link href="/dashboard">Back to dashboard</Link>
+          <Link href="/dashboard">{t.backToDashboard}</Link>
         </Button>
       </main>
     );
@@ -240,7 +259,7 @@ export default function AssessmentPage({
           onDismiss={() => setAiGateOpen(false)}
           onGranted={() => {
             setAiGateOpen(false);
-            submitComplete();
+            submitComplete(pendingCompleteInput.current);
           }}
         >
           {null}
@@ -263,10 +282,10 @@ export default function AssessmentPage({
         <AssessmentResultCard result={complete.data} />
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleRetakeAssessment}>
-            <RotateCcw className="size-4" /> Retake assessment
+            <RotateCcw className="size-4" /> {t.retakeAssessment}
           </Button>
           <Button asChild>
-            <Link href="/dashboard">Back to dashboard</Link>
+            <Link href="/dashboard">{t.backToDashboard}</Link>
           </Button>
         </div>
       </main>
@@ -276,7 +295,7 @@ export default function AssessmentPage({
   if (state.isError) {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
-        <ErrorState description="Could not load this assessment." onRetry={() => state.refetch()} />
+        <ErrorState description={t.loadError} onRetry={() => state.refetch()} />
       </main>
     );
   }
@@ -284,17 +303,17 @@ export default function AssessmentPage({
   if (!state.data) {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
-        <LoadingState label="Loading…" variant="page" />
+        <LoadingState label={t.loading} variant="page" />
       </main>
     );
   }
 
   const header = (
     <PageHeader
-      title={ASSESSMENT_LABELS[assessmentType]}
+      title={assessmentLabels[assessmentType]}
       icon={ASSESSMENT_ICONS[assessmentType]}
       backHref="/assessments"
-      backLabel="Assessments"
+      backLabel={t.backLabel}
     />
   );
 
@@ -355,8 +374,8 @@ export default function AssessmentPage({
               />
             ) : (
               <CompletionCard
-                title="Recording captured. Ready to see your result."
-                actionLabel="Get my result"
+                title={t.recordingCaptured}
+                actionLabel={t.getMyResult}
                 isActionDisabled={!isReadyToComplete}
                 isActionPending={complete.isPending}
                 onAction={() => requestComplete()}
@@ -376,19 +395,19 @@ export default function AssessmentPage({
         {header}
         <ConsentGate
           type="CAMERA"
-          description="This assessment analyzes a short recording captured with your camera — nothing is saved unless you submit it."
+          description={t.videoConsent}
         >
           <div className="flex flex-col items-center gap-4">
             {mediaAssets.length === 0 ? (
               <WalkingCapture
                 isSubmitting={isUploadingFrames}
-                promptText={CAMERA_CAPTURE_PROMPTS[assessmentType]}
+                promptText={capturePrompt}
                 onCaptureFrames={handleCaptureFrames}
               />
             ) : (
               <CompletionCard
-                title="Recording captured. Ready to see your result."
-                actionLabel="Get my result"
+                title={t.recordingCaptured}
+                actionLabel={t.getMyResult}
                 isActionDisabled={!isReadyToComplete}
                 isActionPending={complete.isPending}
                 onAction={() => requestComplete()}
@@ -404,17 +423,25 @@ export default function AssessmentPage({
     const { testResults, isReadyToComplete } = state.data;
     const hasResult = Object.keys(testResults).length > 0;
 
-    // SQUATS uses a wide split-view (camera + guidance); the other interactive
-    // tests are centered and self-capped, so a wider main leaves them unchanged.
-    const mainWidth = assessmentType === "SQUATS" ? "max-w-5xl" : "max-w-2xl";
+    // SQUATS and VITALS use a wide split-view (camera + guidance or live
+    // readings); the other interactive tests are centered and self-capped, so
+    // a wider main leaves them unchanged. VitalsFlow caps its own non-scan steps.
+    const mainWidth = assessmentType === "SQUATS" || assessmentType === "VITALS" ? "max-w-5xl" : "max-w-2xl";
 
     return (
       <main id="main-content" className={`mx-auto flex w-full ${mainWidth} flex-1 flex-col gap-6 px-4 py-10`}>
         {header}
-        {hasResult ? (
+        {assessmentType === 'VITALS' && !hasResult ? (
+          <ConsentGate type="CAMERA" description={vitalsCopy.cameraConsent}>
+            <VitalsFlow
+              isSubmitting={recordTestResult.isPending || complete.isPending}
+              onSubmit={submitVitals}
+            />
+          </ConsentGate>
+        ) : hasResult ? (
           <CompletionCard
-            title="Test complete. Ready to see your result."
-            actionLabel="Get my result"
+            title={t.testComplete}
+            actionLabel={t.getMyResult}
             isActionDisabled={!isReadyToComplete}
             isActionPending={complete.isPending}
             onAction={() => requestComplete()}
@@ -436,7 +463,7 @@ export default function AssessmentPage({
         ) : assessmentType === "SQUATS" ? (
           <ConsentGate
             type="CAMERA"
-            description="This assessment tracks your movement live, entirely on your device — nothing is ever recorded or uploaded."
+            description={t.squatsConsent}
           >
             <SquatsTest
               isSubmitting={recordTestResult.isPending}
@@ -463,7 +490,7 @@ export default function AssessmentPage({
               faceMeshRegions ? (
                 <FaceMeshCapture
                   isSubmitting={uploadMedia.isPending}
-                  promptText={CAMERA_CAPTURE_PROMPTS[assessmentType]}
+                  promptText={capturePrompt}
                   requiredRegions={faceMeshRegions}
                   assessmentKind={
                     assessmentType === "FACE" ? "face" : assessmentType === "SKIN" ? "skin" : "tongue"
@@ -483,7 +510,7 @@ export default function AssessmentPage({
               ) : (
                 <FaceCapture
                   isSubmitting={uploadMedia.isPending}
-                  promptText={CAMERA_CAPTURE_PROMPTS[assessmentType]}
+                  promptText={capturePrompt}
                   onCapture={(blob) =>
                     uploadMedia.mutate({ blob, captureLabel: "front" })
                   }
@@ -491,8 +518,8 @@ export default function AssessmentPage({
               )
             ) : (
               <CompletionCard
-                title="Photo captured. Ready to see your result."
-                actionLabel="Get my result"
+                title={t.photoCaptured}
+                actionLabel={t.getMyResult}
                 isActionDisabled={!isReadyToComplete}
                 isActionPending={complete.isPending}
                 onAction={() => requestComplete()}
@@ -506,7 +533,9 @@ export default function AssessmentPage({
 
   const { questions, answers, isReadyToComplete } = state.data;
   const currentIndex = stepIndex ?? 0;
-  const currentQuestion = questions[currentIndex];
+  const serverQuestion = questions[currentIndex];
+  // Shown in the current language; option values (and so the answer sent) never change.
+  const currentQuestion = serverQuestion ? localizeQuestion(assessmentType, serverQuestion, language) : undefined;
 
   // Back moves through already-answered questions locally; submitting a
   // re-visited one overwrites its answer and resumes forward from there.
@@ -538,8 +567,8 @@ export default function AssessmentPage({
         <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-4 py-10 text-center">
           {isReadyToComplete ? (
             <CompletionCard
-              title="All questions answered. Ready to see your result."
-              actionLabel="Get my result"
+              title={t.allAnswered}
+              actionLabel={t.getMyResult}
               isActionPending={complete.isPending}
               onAction={() => requestComplete()}
             />

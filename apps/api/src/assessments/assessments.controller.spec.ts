@@ -15,13 +15,14 @@ const USER = { id: 'user-1', email: 'user@example.com', role: 'USER' as const };
 describe('AssessmentsController', () => {
   let app: INestApplication;
   let controller: AssessmentsController;
-  let assessmentsService: { start: jest.Mock; uploadMedia: jest.Mock };
+  let assessmentsService: { start: jest.Mock; uploadMedia: jest.Mock; complete: jest.Mock };
   let prisma: { featureFlag: Record<string, jest.Mock> };
 
   beforeEach(async () => {
     assessmentsService = {
       start: jest.fn().mockResolvedValue({ id: 'assessment-1' }),
       uploadMedia: jest.fn().mockResolvedValue({ id: 'media-1' }),
+      complete: jest.fn().mockResolvedValue({ assessmentId: 'assessment-1' }),
     };
     // The real FeatureFlagsService over a hand-mocked Prisma, so the start
     // tests exercise the actual fail-closed behaviour rather than a stub of it.
@@ -56,7 +57,7 @@ describe('AssessmentsController', () => {
   });
 
   describe('start', () => {
-    it.each(['VOICE', 'TONGUE'] as const)(
+    it.each(['VOICE', 'TONGUE', 'VITALS'] as const)(
       'refuses to start %s with a not-available 404 when its flag row is missing',
       async (type) => {
         await expect(controller.start(USER, { type })).rejects.toThrow(
@@ -124,6 +125,31 @@ describe('AssessmentsController', () => {
         await upload(label).expect(400);
 
         expect(assessmentsService.uploadMedia).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('complete ( optional body)', () => {
+    const complete = () => request(app.getHttpServer()).post('/assessments/assessment-1/complete');
+
+    it('behaves exactly as before with no body', async () => {
+      await complete().expect(200);
+
+      expect(assessmentsService.complete).toHaveBeenCalledWith(USER.id, 'assessment-1', 'en', {});
+    });
+
+    it('passes aiExplanation through', async () => {
+      await complete().send({ aiExplanation: false }).expect(200);
+
+      expect(assessmentsService.complete).toHaveBeenCalledWith(USER.id, 'assessment-1', 'en', { aiExplanation: false });
+    });
+
+    it.each([[{ aiExplanation: 'yes' }], [{ aiExplanation: true, extra: 1 }]])(
+      'rejects an invalid body (%j) before reaching the service',
+      async (body) => {
+        await complete().send(body).expect(400);
+
+        expect(assessmentsService.complete).not.toHaveBeenCalled();
       },
     );
   });

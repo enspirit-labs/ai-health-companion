@@ -15,7 +15,6 @@ import { computeArrowHints, drawArrows } from '@/lib/cv/coaching-arrows';
 import { classifyFacing, type FacingResult } from '@/lib/cv/facing-direction';
 import { FACE_SCAN_GLOW } from '@/lib/cv/face-scan-theme';
 import { classifyCameraPitch, type PitchResult } from '@/lib/cv/camera-pitch';
-import { PITCH_TOO_HIGH_HINT, PITCH_TOO_LOW_HINT } from '@/lib/cv/guidance-cue';
 import { classifyStance, type StanceResult, type StanceVerdict } from '@/lib/cv/leg-stance';
 import { analyzeLighting, type LightingResult } from '@/lib/cv/lighting';
 import { chooseGuidanceCue } from '@/lib/cv/guidance-cue';
@@ -23,15 +22,15 @@ import { getPoseConnections, getPoseLandmarker, type PoseConnection } from '@/li
 import { classifyPoseVisibility, type Landmark, type PoseVisibilityResult } from '@/lib/cv/pose-visibility';
 import {
   ABSENT_CUE_KEY,
-  ABSENT_HINT,
   classifyOccupancy,
   CROWDED_CUE_KEY,
-  CROWDED_HINT,
   EMPTY_OCCUPANCY,
   type OccupancyResult,
 } from '@/lib/cv/occupancy';
 import { chooseIdleNudge } from '@/lib/cv/idle-nudge';
 import { useSpeechCue } from '@/lib/voice/use-speech-cue';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { movementTestMessages } from '@/lib/i18n/messages/movement-tests';
 import {
   formScoreFor,
   HIP_DROP,
@@ -98,6 +97,7 @@ const GUIDE_CORNERS = Object.keys(GUIDE_CORNER_CLASS) as Array<keyof typeof GUID
 
 export function SquatsTest({ isSubmitting, onComplete }: Props) {
   const [stage, setStage] = useState<Stage>('readiness');
+  const m = useMessages(movementTestMessages).squats;
 
   if (stage === 'running') {
     return <SquatsSession isSubmitting={isSubmitting} onComplete={onComplete} onStop={() => setStage('stopped')} />;
@@ -111,19 +111,17 @@ export function SquatsTest({ isSubmitting, onComplete }: Props) {
         className="flex flex-col items-center gap-4 rounded-2xl border bg-card px-6 py-8 text-center"
       >
         <h2 id="squats-ended-heading" className="text-xl font-semibold">
-          {stage === 'skipped' ? 'Squats check skipped' : 'Test stopped'}
+          {stage === 'skipped' ? m.skippedHeading : m.stoppedHeading}
         </h2>
         <p className="max-w-prose text-muted-foreground">
-          Nothing has been recorded for this check.
-          {stage === 'stopped'
-            ? ' If you felt unwell, rest now. If it doesn’t pass, talking to a healthcare professional may help.'
-            : ''}
+          {m.nothingRecorded}
+          {stage === 'stopped' ? m.stoppedAdvice : ''}
         </p>
         <div className="flex flex-wrap justify-center gap-3">
           <Button asChild variant="outline">
-            <Link href="/assessments">Back to assessments</Link>
+            <Link href="/assessments">{m.backToAssessments}</Link>
           </Button>
-          {stage === 'stopped' ? <Button onClick={() => setStage('readiness')}>Start again</Button> : null}
+          {stage === 'stopped' ? <Button onClick={() => setStage('readiness')}>{m.startAgain}</Button> : null}
         </div>
       </section>
     );
@@ -135,19 +133,14 @@ export function SquatsTest({ isSubmitting, onComplete }: Props) {
       className="flex flex-col items-center gap-4 rounded-2xl border bg-card px-6 py-8 text-center"
     >
       <h2 id="squats-readiness-heading" className="text-xl font-semibold">
-        Before you start
+        {m.readinessHeading}
       </h2>
-      <p className="max-w-prose text-muted-foreground">
-        This check asks you to do squats for {SESSION_DURATION_SECONDS} seconds. Only do it if you feel well enough.
-      </p>
-      <p className="max-w-prose font-medium">
-        Stop straight away if you feel pain, dizziness or chest discomfort. A Stop button stays on screen for the
-        whole test.
-      </p>
+      <p className="max-w-prose text-muted-foreground">{m.readinessIntro(SESSION_DURATION_SECONDS)}</p>
+      <p className="max-w-prose font-medium">{m.readinessSafety}</p>
       <div className="flex flex-wrap justify-center gap-3">
-        <Button onClick={() => setStage('running')}>Start</Button>
+        <Button onClick={() => setStage('running')}>{m.start}</Button>
         <Button variant="outline" onClick={() => setStage('skipped')}>
-          Skip this check
+          {m.skip}
         </Button>
       </div>
     </section>
@@ -212,6 +205,15 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
   const [liveDepth, setLiveDepth] = useState(0);
 
   const voice = useSpeechCue();
+  const messages = useMessages(movementTestMessages);
+  const m = messages.squats;
+  const cam = messages.camera;
+  // The rAF loop and timers are set up once; they read the current language's
+  // strings through this ref.
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   const setFlowBoth = useCallback((next: Flow) => {
     flowRef.current = next;
@@ -254,7 +256,7 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
         if (!cancelled) {
           setCameraError({
             kind: 'unavailable',
-            message: 'Could not load the pose-tracking model. Try reloading the page.',
+            message: messagesRef.current.camera.poseModelError,
           });
         }
       });
@@ -307,7 +309,7 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
     // Idle timing starts now, so a user who never begins still gets pushed.
     lastActivityAtRef.current = performance.now();
     setFlowBoth('counting');
-    voice.sayNow("Let's start");
+    voice.sayNow(messagesRef.current.squats.letsStart);
 
     timerRef.current = setInterval(() => {
       elapsedSecondsRef.current += 1;
@@ -493,7 +495,7 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
               occupancy: occupancyResult,
               pitch: pitchResult,
             });
-            if (!cue.ok) voice.cue(cue.text, cue.text);
+            if (!cue.ok) voice.cue(cue.text, messagesRef.current.camera.guidanceCue(cue));
 
             // Auto-start the countdown once the correct position has been held
             // continuously for POSITION_HOLD_MS.
@@ -526,13 +528,13 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
               // that time shouldn't count against them.
               setIdleNudge(null);
               lastActivityAtRef.current = now;
-              voice.cue(ABSENT_CUE_KEY, ABSENT_HINT);
+              voice.cue(ABSENT_CUE_KEY, messagesRef.current.camera.absent);
             } else if (crowded) {
               // Clearing the frame is the priority; suppress the idle nudge and
               // don't hold the pause against the user's idle timer.
               setIdleNudge(null);
               lastActivityAtRef.current = now;
-              voice.cue(CROWDED_CUE_KEY, CROWDED_HINT);
+              voice.cue(CROWDED_CUE_KEY, messagesRef.current.camera.crowded);
             } else if (facingResult.isFacingForward && !pitchResult.isLevelEnough) {
               // Camera angle drifted (e.g. a bumped tripod) mid-set. Checked
               // after facing (a turn also distorts the leg:torso ratio, so
@@ -541,7 +543,10 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
               // logic below: the hip-drop counter's torso-normalization
               // assumes a roughly level camera, and an extreme pitch breaks
               // that assumption the same way a turn does.
-              const pitchMsg = pitchResult.pitch === 'too-high' ? PITCH_TOO_HIGH_HINT : PITCH_TOO_LOW_HINT;
+              const pitchMsg =
+                pitchResult.pitch === 'too-high'
+                  ? messagesRef.current.camera.pitchTooHigh
+                  : messagesRef.current.camera.pitchTooLow;
               voice.cue(`pitch-${pitchResult.pitch}`, pitchMsg);
               setIdleNudge(null);
               lastActivityAtRef.current = now;
@@ -570,7 +575,13 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
               // finish (voice manager debounces + rate-limits, so no spam).
               // Suppressed mid-descent for the same reason the gate is: the
               // verdict isn't meaningful there, so speaking it would misinform.
-              if (st.hint && standing) voice.cue(st.verdict, st.hint);
+              if (st.hint && standing) {
+                const stanceText =
+                  st.verdict === 'too-narrow' || st.verdict === 'too-wide'
+                    ? messagesRef.current.squats.stance[st.verdict]
+                    : st.hint;
+                voice.cue(st.verdict, stanceText);
+              }
 
               const next = updateSquatCounter(prev, landmarks, now, formOk);
               squatStateRef.current = next;
@@ -582,12 +593,13 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
               if (next.lastOutcome?.kind === 'counted') {
                 voice.sayNow(String(next.repCount));
               } else if (next.lastOutcome?.kind === 'rejected') {
+                const rejected = messagesRef.current.squats.rejected;
                 const msg =
                   next.lastOutcome.reason === 'shallow'
-                    ? 'Go a bit lower next time'
+                    ? rejected.shallow
                     : next.lastOutcome.reason === 'stance'
-                      ? 'Fix your stance — that one didn’t count'
-                      : 'Slow it down — that one didn’t count';
+                      ? rejected.stance
+                      : rejected.other;
                 voice.cue(`rejected-${next.lastOutcome.reason}`, msg);
               }
 
@@ -607,22 +619,18 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
                 repCount: next.repCount,
                 secondsLeft: secondsLeftRef.current,
               });
-              setIdleNudge(nudge?.text ?? null);
-              if (nudge) voice.cue(nudge.key, nudge.text);
+              const nudgeText = nudge
+                ? messagesRef.current.squats.idleNudge(nudge, next.repCount, secondsLeftRef.current)
+                : null;
+              setIdleNudge(nudgeText);
+              if (nudge && nudgeText) voice.cue(nudge.key, nudgeText);
             } else {
               // Turned side-on / away mid-set: counting is paused, so coach the
               // user back to facing the camera. The correction names the way to
               // turn — if they've rotated to their right, tell them to turn
               // left, and vice-versa. Voice manager debounces + rate-limits.
               // Mirrored (selfie) feed: turn the SAME side the detector reports.
-              const facingMsg =
-                facingResult.direction === 'right'
-                  ? 'Turn to your right and face the camera'
-                  : facingResult.direction === 'left'
-                    ? 'Turn to your left and face the camera'
-                    : facingResult.direction === 'back'
-                      ? 'Turn around and face the camera'
-                      : 'Face the camera to keep counting';
+              const facingMsg = messagesRef.current.squats.facingDuringSet(facingResult.direction);
               voice.cue(`facing-${facingResult.direction}`, facingMsg);
               // Facing the camera comes first; don't stack an idle nudge on top,
               // and don't penalise the paused time.
@@ -669,9 +677,9 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
   // Only surfaced once facing is fine — a turn also distorts the leg:torso
   // ratio the pitch check relies on, matching chooseGuidanceCue's ordering.
   const showPitchWarning = regions.torso && facing.isFacingForward && !pitch.isLevelEnough;
-  const pitchHint = pitch.pitch === 'too-high' ? PITCH_TOO_HIGH_HINT : PITCH_TOO_LOW_HINT;
+  const pitchHint = pitch.pitch === 'too-high' ? cam.pitchTooHigh : cam.pitchTooLow;
   // Lighting is the most blocking problem — surface its hint above framing.
-  const lightingWarning = lighting && !lighting.ok ? lighting.hint : null;
+  const lightingWarning = lighting && !lighting.ok ? cam.lightingHint(lighting) : null;
   const counting = flow === 'counting';
   const setup = flow !== 'counting';
   // The guide reticle reads "active" (amber) once the countdown starts and
@@ -693,18 +701,14 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
   // genuinely cannot proceed. Distinct from `absentWarning`, where nobody is
   // there at all and "step back" would be the wrong advice.
   const partialWarning = !absentWarning && occupancy.personCount > 0 && regions.missing.length > 0 && flow !== 'idle';
-  const partialHint = `Move back — I can't see your ${regions.missing.join(', ')}`;
+  const partialHint = m.partial(regions.missing);
 
   // Stance coaching text shown while counting (null when fine/unknown). Only
   // while standing, matching the rep gate: mid-descent the stance ratio isn't
   // measurable (see the counting loop), so showing it would contradict the gate
   // and tell the user to fix feet that are already correct.
   const stanceHint = squatPhase !== 'up' ? null :
-    stance === 'too-narrow'
-      ? 'Move your feet a little further apart'
-      : stance === 'too-wide'
-        ? 'Bring your feet a little closer together'
-        : null;
+    stance === 'too-narrow' || stance === 'too-wide' ? m.stance[stance] : null;
 
   // The single big status line shown in the right panel.
   // Priority order mirrors chooseGuidanceCue: hardware readiness, then who's in
@@ -713,27 +717,27 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
   // returns rather than a ternary chain — at this length the nesting obscured
   // exactly the ordering that matters most here.
   function currentStatusText(): string {
-    if (!cameraReady) return 'Starting camera…';
-    if (!poseReady) return 'Loading pose tracking…';
+    if (!cameraReady) return cam.startingCamera;
+    if (!poseReady) return cam.loadingPose;
     // Nobody / too many people first: every cue below describes a body we
     // either don't have or can't reliably identify.
-    if (absentWarning) return ABSENT_HINT;
-    if (crowdedWarning) return CROWDED_HINT;
+    if (absentWarning) return cam.absent;
+    if (crowdedWarning) return cam.crowded;
     // Partly out of frame — named regions, and NOT gated on `setup`: getting
     // cut off mid-set is exactly when the user needs telling, and the counter
     // is blocked on the same missing landmarks either way.
     if (partialWarning) return partialHint;
-    if (flow === 'countdown') return 'Hold still — starting…';
+    if (flow === 'countdown') return cam.holdStill;
     if (setup) {
       if (lightingWarning) return lightingWarning;
-      if (showFacingWarning) return 'Turn to face the camera straight on';
+      if (showFacingWarning) return cam.turnStraightOn;
       if (showPitchWarning) return pitchHint;
     }
-    if (flow === 'positioning') return 'Great — hold that position, counting you in…';
-    if (flow === 'idle') return 'Getting ready…';
+    if (flow === 'positioning') return cam.holdPosition;
+    if (flow === 'idle') return m.gettingReady;
     if (idleNudge) return idleNudge;
     if (stanceHint) return stanceHint;
-    return squatPhase === 'down' ? 'Down — now stand back up' : 'Keep going — one squat at a time';
+    return squatPhase === 'down' ? m.down : m.keepGoing;
   }
 
   const statusText = currentStatusText();
@@ -756,9 +760,9 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
       // then setup-only position problems, then mid-set coaching.
       banner={
         absentWarning ? (
-          <div className="bg-status-critical px-3 py-2 text-center text-sm font-semibold text-white">{ABSENT_HINT}</div>
+          <div className="bg-status-critical px-3 py-2 text-center text-sm font-semibold text-white">{cam.absent}</div>
         ) : crowdedWarning ? (
-          <div className="bg-status-critical px-3 py-2 text-center text-sm font-semibold text-white">{CROWDED_HINT}</div>
+          <div className="bg-status-critical px-3 py-2 text-center text-sm font-semibold text-white">{cam.crowded}</div>
         ) : /* Only part of the body in frame — red, and shown during the set as
               well as setup, since the counter is blocked either way. */
         partialWarning ? (
@@ -770,7 +774,7 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
           </div>
         ) : setup && showFacingWarning ? (
           <div className="bg-status-warning px-3 py-2 text-center text-sm font-semibold text-black">
-            Face the camera directly
+            {cam.faceDirectly}
           </div>
         ) : setup && showPitchWarning ? (
           <div className="bg-status-warning px-3 py-2 text-center text-sm font-semibold text-black">{pitchHint}</div>
@@ -793,10 +797,10 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
           {setup ? (
             <RegionChecklist
               items={[
-                { key: 'head', label: 'Head', confirmed: regions.head },
-                { key: 'torso', label: 'Torso', confirmed: regions.torso },
-                { key: 'arms', label: 'Arms', confirmed: regions.arms },
-                { key: 'legs', label: 'Legs', confirmed: regions.legs },
+                { key: 'head', label: cam.regions.head, confirmed: regions.head },
+                { key: 'torso', label: cam.regions.torso, confirmed: regions.torso },
+                { key: 'arms', label: cam.regions.arms, confirmed: regions.arms },
+                { key: 'legs', label: cam.regions.legs, confirmed: regions.legs },
               ]}
             />
           ) : null}
@@ -840,24 +844,24 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
                 </span>
               </div>
               <span className="text-xl font-semibold text-muted-foreground max-lg:text-white/80 lg:text-2xl">
-                squats
+                {m.squatsUnit}
               </span>
               <span className="mt-1 text-base text-muted-foreground max-lg:text-white/80 lg:text-lg">
-                {secondsLeft}s left
+                {m.secondsLeft(secondsLeft)}
               </span>
             </div>
           ) : null}
 
           {counting ? (
             <Button variant="secondary" disabled={isSubmitting} onClick={finish}>
-              <Square className="size-4" /> Finish now
+              <Square className="size-4" /> {m.finishNow}
             </Button>
           ) : null}
 
           {/* Safety stop — visible through every phase of the test, and never
               disabled: it abandons the set without recording a result. */}
           <Button variant="destructive" onClick={onStop}>
-            <OctagonX className="size-4" /> Stop
+            <OctagonX className="size-4" /> {m.stop}
           </Button>
         </>
       }
@@ -894,7 +898,7 @@ function SquatsSession({ isSubmitting, onComplete, onStop }: SessionProps) {
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={cam.liveCameraPreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
       <canvas ref={overlayRef} className={cn(CAMERA_OVERLAY_CLASS, 'scale-x-[-1]')} />

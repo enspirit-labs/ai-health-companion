@@ -24,6 +24,7 @@ export const WELLNESS_DIMENSION_KEYS = [
   'eye',
   'voice',
   'memory',
+  'vitals',
 ] as const;
 export type WellnessDimensionKey = (typeof WELLNESS_DIMENSION_KEYS)[number];
 
@@ -42,6 +43,7 @@ export const WELLNESS_DIMENSION_LABELS: Record<WellnessDimensionKey, string> = {
   eye: 'Eye',
   voice: 'Voice',
   memory: 'Memory',
+  vitals: 'Vitals',
 };
 
 /**
@@ -71,7 +73,16 @@ export const ASSESSMENT_TYPE_TO_DIMENSION: Record<AssessmentType, WellnessDimens
   SQUATS: 'squats',
   MENTAL_WELLNESS: 'mentalWellness',
   LIFESTYLE: 'lifestyle',
+  VITALS: 'vitals',
 };
+
+/**
+ * Types shown on their own dashboard card but left out of the overall
+ * wellness score (and its "based on N assessments" count). Vitals stays here
+ * until the accuracy-validation ticket shows the camera readings can be
+ * trusted ( architecture review); removing it then is the whole change.
+ */
+export const EXCLUDED_FROM_OVERALL_SCORE: readonly AssessmentType[] = ['VITALS'];
 
 /** Every assessment type that feeds `key`, in ASSESSMENT_TYPE_TO_DIMENSION order. */
 export function assessmentTypesForDimension(key: WellnessDimensionKey): AssessmentType[] {
@@ -104,7 +115,8 @@ const mean = (values: number[]): number => values.reduce((sum, v) => sum + v, 0)
  *   feed it. Today every dimension has exactly one source, so it is simply
  *   that type's latest score.
  * - The overall score is the plain mean over every completed type, not over
- *   dimensions, so each assessment counts once.
+ *   dimensions, so each assessment counts once. Types in
+ *   EXCLUDED_FROM_OVERALL_SCORE keep their dimension but don't count here.
  *
  * Expects at most one entry per type. If a type appears twice, only its first
  * entry is used.
@@ -122,9 +134,9 @@ export function computeWellnessSummary(latest: readonly LatestTypeScore[]): Well
     return { key, label: WELLNESS_DIMENSION_LABELS[key], score: scores.length > 0 ? mean(scores) : null };
   });
 
-  const includedTypes = [...byType.keys()];
+  const includedTypes = [...byType.keys()].filter((type) => !EXCLUDED_FROM_OVERALL_SCORE.includes(type));
   return {
-    overallScore: includedTypes.length > 0 ? mean([...byType.values()]) : null,
+    overallScore: includedTypes.length > 0 ? mean(includedTypes.map((type) => byType.get(type) as number)) : null,
     dimensions,
     includedTypes,
   };

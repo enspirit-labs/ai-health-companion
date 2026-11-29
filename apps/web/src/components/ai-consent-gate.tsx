@@ -9,13 +9,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { LoadingState } from '@/components/loading-state';
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useUpdateConsent } from '@/lib/consent/use-consent';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { assessmentsMessages } from '@/lib/i18n/messages/assessments';
 
 /**
  * Blocks its children until the user has agreed to send their data to the AI
  * provider. The server enforces this too; this is the friendly
  * front door to that rule.
  *
- * Consent wording below: needs review by the privacy owner.
+ * Consent wording (assessmentsMessages.aiConsentGate): reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
  */
 export function AiConsentGate({
   children,
@@ -30,13 +32,14 @@ export function AiConsentGate({
   onDismiss?: () => void;
   dismissHref?: string;
 }) {
+  const t = useMessages(assessmentsMessages).aiConsentGate;
   const { data: user, isLoading } = useCurrentUser();
   const updateConsent = useUpdateConsent();
 
   if (isLoading || !user) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <LoadingState label="Loading…" />
+        <LoadingState label={t.loading} />
       </div>
     );
   }
@@ -50,38 +53,36 @@ export function AiConsentGate({
       <Card className="w-full max-w-lg">
         <CardHeader className="flex flex-col items-center text-center">
           <Sparkles aria-hidden="true" className="size-10 text-primary" />
-          <CardTitle>Allow AI analysis?</CardTitle>
+          <CardTitle>{t.title}</CardTitle>
           <CardDescription>
-            To analyse your results and reply in chat, your answers, photos, voice recordings and chat
-            messages are sent to Anthropic (USA), the company that runs our AI. They are used only to
-            generate your result or reply. You can withdraw this at any time in{' '}
+            {t.bodyBefore}
             <Link href="/settings/privacy" className="text-primary underline underline-offset-4">
-              privacy settings
+              {t.settingsLink}
             </Link>
-            . See our{' '}
+            {t.bodyBetween}
             <Link
               href="/privacy"
               target="_blank"
               rel="noopener noreferrer"
               className="text-primary underline underline-offset-4"
             >
-              privacy policy
+              {t.policyLink}
             </Link>
-            .
+            {t.bodyAfter}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
           {updateConsent.isError ? (
-            <Alert variant="error">We couldn&apos;t save your choice. Please try again.</Alert>
+            <Alert variant="error">{t.saveError}</Alert>
           ) : null}
           <div className="flex gap-3">
             {onDismiss ? (
               <Button variant="outline" onClick={onDismiss} disabled={updateConsent.isPending}>
-                Not now
+                {t.notNow}
               </Button>
             ) : (
               <Button asChild variant="outline">
-                <Link href={dismissHref}>Not now</Link>
+                <Link href={dismissHref}>{t.notNow}</Link>
               </Button>
             )}
             <Button
@@ -90,11 +91,11 @@ export function AiConsentGate({
                 updateConsent.mutate({ type: 'DATA_PROCESSING', granted: true }, { onSuccess: () => onGranted?.() })
               }
             >
-              Allow AI analysis
+              {t.allow}
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            You can still answer questions and capture photos or recordings without allowing this.
+            {t.note}
           </p>
         </CardContent>
       </Card>

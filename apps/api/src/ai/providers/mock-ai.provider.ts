@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { WELLNESS_DISCLAIMER, type AiStructuredOutput } from '@aidoctor/shared';
+import { WELLNESS_DISCLAIMER, type AiStructuredOutput, type OutputLanguage } from '@aidoctor/shared';
 
 import { riskLevelForScore } from '../../common/risk-level.util';
 import {
@@ -87,7 +87,19 @@ const GENERIC_MOCK_RECOMMENDATION = {
   detail: 'This is a mock assessment result. Configure ANTHROPIC_API_KEY for real AI-generated guidance.',
 };
 
-function recommendationsFor(input: Record<string, unknown>): AiStructuredOutput['recommendations'] {
+/** Hindi stand-ins, so demo mode shows the language the user chose. */
+const GENERIC_MOCK_RECOMMENDATION_HI = {
+  title: 'अपनी वेलनेस की आदतें जारी रखें',
+  detail: 'यह एक नमूना (mock) नतीजा है। असली AI सुझावों के लिए ANTHROPIC_API_KEY सेट करें।',
+};
+const MOCK_PINPOINT_HI = {
+  theme: 'चाय के प्रकार',
+  clues: ['मसाला', 'अदरक', 'इलायची', 'ग्रीन', 'कटिंग'],
+  acceptedAnswers: ['Types of tea', 'chai ke prakar'],
+};
+
+function recommendationsFor(input: Record<string, unknown>, language?: OutputLanguage): AiStructuredOutput['recommendations'] {
+  if (language === 'hi') return [{ ...GENERIC_MOCK_RECOMMENDATION_HI, priority: 'MEDIUM' }];
   const tailored = typeof input.rating === 'string' ? RATING_RECOMMENDATIONS[input.rating] : undefined;
   return [{ ...(tailored ?? GENERIC_MOCK_RECOMMENDATION), priority: 'MEDIUM' }];
 }
@@ -103,7 +115,7 @@ function recommendationsFor(input: Record<string, unknown>): AiStructuredOutput[
 export class MockAiProvider implements AiProvider {
   private readonly logger = new Logger(MockAiProvider.name);
 
-  async reason({ input, images }: AiReasoningRequest): Promise<AiStructuredOutput> {
+  async reason({ input, images, language }: AiReasoningRequest): Promise<AiStructuredOutput> {
     this.logger.warn('Using MockAiProvider — set ANTHROPIC_API_KEY for real AI scoring.');
 
     const hashInput = JSON.stringify(input) + (images ?? []).map((i) => i.data.length).join(',');
@@ -112,7 +124,7 @@ export class MockAiProvider implements AiProvider {
 
     const observations =
       images && images.length > 0
-        ? [{ label: 'capture', value: `${images.length} photo(s) received` }]
+        ? [{ label: 'capture', value: language === 'hi' ? `${images.length} फ़ोटो मिलीं` : `${images.length} photo(s) received` }]
         : Object.entries(input)
             .slice(0, 5)
             .map(([label, value]) => ({ label, value: stringifyObservationValue(value) }));
@@ -120,18 +132,27 @@ export class MockAiProvider implements AiProvider {
     return {
       score,
       observations,
-      recommendations: recommendationsFor(input),
+      recommendations: recommendationsFor(input, language),
       riskLevel: riskLevelForScore(score),
       confidence: 50,
       disclaimer: WELLNESS_DISCLAIMER,
     };
   }
 
-  async summarize({ input }: AiSummaryRequest): Promise<AiSummaryResult> {
+  async summarize({ input, language }: AiSummaryRequest): Promise<AiSummaryResult> {
     this.logger.warn('Using MockAiProvider — set ANTHROPIC_API_KEY for real AI summaries.');
 
     const type = typeof input.assessmentType === 'string' ? input.assessmentType : 'assessment';
     const score = typeof input.score === 'number' ? Math.round(input.score) : null;
+
+    if (language === 'hi') {
+      return {
+        summary:
+          'यह आपकी जाँच की नमूना (mock) रिपोर्ट है' +
+          (score !== null ? ` (स्कोर ${score}/100)।` : '।') +
+          ' असली AI सारांश के लिए ANTHROPIC_API_KEY सेट करें।',
+      };
+    }
 
     return {
       summary:
@@ -141,8 +162,12 @@ export class MockAiProvider implements AiProvider {
     };
   }
 
-  async generatePulseGame({ vibe, difficulty }: AiPulseGameRequest): Promise<AiPulseGameResult> {
+  async generatePulseGame({ vibe, difficulty, language }: AiPulseGameRequest): Promise<AiPulseGameResult> {
     this.logger.warn('Using MockAiProvider — set ANTHROPIC_API_KEY for real AI-generated puzzles.');
+    if (language === 'hi') {
+      const clueCount = difficulty === 'EASY' ? 3 : 5;
+      return { ...MOCK_PINPOINT_HI, clues: MOCK_PINPOINT_HI.clues.slice(0, clueCount) };
+    }
 
     const key = `${vibe.energy}-${vibe.calm}`;
     const { theme, clues } = MOCK_PINPOINT_THEMES[key] ?? MOCK_PINPOINT_THEMES['MED-true'];

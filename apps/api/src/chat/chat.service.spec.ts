@@ -7,7 +7,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
-import { CHAT_SYSTEM_GUARDRAIL, CRISIS_SAFETY_RULES, ESCALATION_COPY } from '@aidoctor/shared';
+import {
+  CHAT_LANGUAGE_RULE,
+  CHAT_SYSTEM_GUARDRAIL,
+  CRISIS_SAFETY_RULES,
+  ESCALATION_COPY,
+  ESCALATION_COPY_HI,
+} from '@aidoctor/shared';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { AI_PROVIDER } from '../ai/ai-provider.interface';
@@ -513,7 +519,9 @@ describe('ChatService', () => {
         await service.sendMessage('user-1', 'hi');
 
         const [[{ systemPrompt }]] = aiProvider.chat.mock.calls as [[{ systemPrompt: string }]];
-        expect(systemPrompt).toBe(`${CHAT_SYSTEM_GUARDRAIL}\n\n${CRISIS_SAFETY_RULES}\n\nYou are a cheerful coach.`);
+        expect(systemPrompt).toBe(
+          `${CHAT_SYSTEM_GUARDRAIL}\n\n${CRISIS_SAFETY_RULES}\n\nYou are a cheerful coach.\n\n${CHAT_LANGUAGE_RULE}`,
+        );
       });
 
       it('does not duplicate the guardrail when the DB template already includes it', async () => {
@@ -536,6 +544,18 @@ describe('ChatService', () => {
 
         const [[{ systemPrompt }]] = aiProvider.chat.mock.calls as [[{ systemPrompt: string }]];
         expect(systemPrompt.startsWith(`${CHAT_SYSTEM_GUARDRAIL}\n\n${CRISIS_SAFETY_RULES}`)).toBe(true);
+      });
+
+      it('always ends with the code-owned rule to reply in the user\'s language and script', async () => {
+        stubSend();
+        prisma.aiPromptTemplate.findFirst.mockResolvedValue({ systemPrompt: 'Always answer in English.' });
+
+        await service.sendMessage('user-1', 'मुझे नींद नहीं आती');
+
+        const [[{ systemPrompt }]] = aiProvider.chat.mock.calls as [[{ systemPrompt: string }]];
+        expect(systemPrompt.endsWith(CHAT_LANGUAGE_RULE)).toBe(true);
+        expect(CHAT_LANGUAGE_RULE).toContain('Devanagari');
+        expect(CHAT_LANGUAGE_RULE).toContain('Hinglish');
       });
     });
 
@@ -606,6 +626,24 @@ describe('ChatService', () => {
         );
         expect(prisma.assessment.findMany).toHaveBeenCalledWith(
           expect.objectContaining({ where: expect.objectContaining({ mode: 'PULSE' }) }),
+        );
+      });
+
+      it('leaves out Vitals Scans the user did not agree to share with the AI', async () => {
+        stubAssessmentPools([], []);
+
+        await service.sendMessage('user-1', 'q');
+
+        expect(prisma.assessment.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              mode: 'FULL',
+              NOT: {
+                type: 'VITALS',
+                answers: { none: { questionKey: 'vitalsAiExplanation', answer: { equals: true } } },
+              },
+            }),
+          }),
         );
       });
     });
@@ -752,6 +790,32 @@ describe('ChatService', () => {
         expect(aiProvider.chat).not.toHaveBeenCalled();
         expect(result.assistantMessage.content).toBe(ESCALATION_COPY.EMERGENCY);
         expect(result.escalation).toEqual({ kind: 'EMERGENCY', category: 'BREATHING' });
+      });
+
+      // a crisis written in Devanagari gets the fixed Hindi copy.
+      it('answers a Hindi crisis message with the fixed Hindi copy and skips the model', async () => {
+        prisma.chatSession.findUnique.mockResolvedValue(sessionRow());
+        stubPersist('मैं मरना चाहता हूँ', ESCALATION_COPY_HI.CRISIS);
+
+        const result = await service.sendMessageToSession('user-1', 'session-1', 'मैं मरना चाहता हूँ');
+
+        expect(aiProvider.chat).not.toHaveBeenCalled();
+        expect(prisma.chatMessage.create).toHaveBeenNthCalledWith(2, {
+          data: { chatSessionId: 'session-1', role: 'ASSISTANT', content: ESCALATION_COPY_HI.CRISIS, createdAt: expect.any(Date) },
+        });
+        expect(result.escalation).toEqual({ kind: 'CRISIS', category: 'SUICIDE_OR_SELF_HARM' });
+      });
+
+      it('answers a Hinglish crisis message with the English copy', async () => {
+        prisma.chatSession.findUnique.mockResolvedValue(sessionRow());
+        stubPersist('main marna chahta hoon', ESCALATION_COPY.CRISIS);
+
+        await service.sendMessageToSession('user-1', 'session-1', 'main marna chahta hoon');
+
+        expect(aiProvider.chat).not.toHaveBeenCalled();
+        expect(prisma.chatMessage.create).toHaveBeenNthCalledWith(2, {
+          data: { chatSessionId: 'session-1', role: 'ASSISTANT', content: ESCALATION_COPY.CRISIS, createdAt: expect.any(Date) },
+        });
       });
 
       it('calls the provider as before and returns no escalation when nothing matches', async () => {

@@ -23,27 +23,34 @@ import { LoadingState } from '@/components/loading-state';
 import { PageHeader } from '@/components/page-header';
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useDeleteAccount, useExportData } from '@/lib/data-rights/use-data-rights';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { settingsMessages } from '@/lib/i18n/messages/settings';
+
+// Wording: reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
 
 export default function YourDataPage() {
+  const messages = useMessages(settingsMessages);
+  const t = messages.data;
+  const shared = messages.shared;
   const { data: user, isLoading } = useCurrentUser();
 
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-6">
       <PageHeader
-        title="Your data"
+        title={t.title}
         icon={Database}
         backHref="/dashboard"
-        description="Control the information this app keeps about you."
+        description={t.description}
       />
 
       {isLoading ? (
-        <LoadingState label="Loading…" />
+        <LoadingState label={shared.loading} />
       ) : !user ? (
         <p className="text-sm text-muted-foreground">
           <Link href="/login" className="text-primary underline underline-offset-4">
-            Sign in
-          </Link>{' '}
-          to manage your data.
+            {shared.signIn}
+          </Link>
+          {t.signInAfter}
         </p>
       ) : (
         <>
@@ -53,29 +60,27 @@ export default function YourDataPage() {
       )}
 
       <p className="text-xs text-muted-foreground">
-        Read our{' '}
+        {shared.privacyPolicyBefore}
         <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">
-          privacy policy
+          {shared.privacyPolicyLink}
         </Link>
-        .
+        {shared.privacyPolicyAfter}
       </p>
     </main>
   );
 }
 
-// Wording: needs review by the privacy owner.
+// Wording: reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
 function ExportDataSection() {
+  const t = useMessages(settingsMessages).data;
   const exportData = useExportData();
 
   return (
     <section aria-labelledby="export-data-heading" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
       <h2 id="export-data-heading" className="text-base font-semibold">
-        Download my data
+        {t.exportHeading}
       </h2>
-      <p className="text-sm text-muted-foreground">
-        Get a copy of your profile, consents, assessments and scores, reports and chat history as a JSON file. Photos
-        and recordings are not included in the file.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.exportDescription}</p>
       <Button
         type="button"
         variant="outline"
@@ -84,17 +89,18 @@ function ExportDataSection() {
         onClick={() => exportData.mutate()}
       >
         <Download aria-hidden="true" />
-        {exportData.isPending ? 'Preparing…' : 'Download my data'}
+        {exportData.isPending ? t.exportPreparing : t.exportButton}
       </Button>
       {exportData.isError ? (
-        <Alert variant="error">We couldn&apos;t prepare your download. Please try again.</Alert>
+        <Alert variant="error">{t.exportError}</Alert>
       ) : null}
     </section>
   );
 }
 
-// Wording: needs review by the privacy owner.
+// Wording: reviewed and approved by the privacy owner on 27 Nov 2026, English and Hindi, no changes.
 function DeleteDataSection() {
+  const t = useMessages(settingsMessages).data;
   const deleteAccount = useDeleteAccount();
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState('');
@@ -116,31 +122,26 @@ function DeleteDataSection() {
   return (
     <section aria-labelledby="delete-data-heading" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
       <h2 id="delete-data-heading" className="text-base font-semibold">
-        Delete my data
+        {t.deleteHeading}
       </h2>
-      <p className="text-sm text-muted-foreground">
-        This permanently deletes your account and everything linked to it: your profile, answers, scores, reports, chat
-        history, goals, and any photos or recordings we stored. It cannot be undone.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.deleteDescription}</p>
 
       <AlertDialog open={open} onOpenChange={handleOpenChange}>
         <AlertDialogTrigger asChild>
           <Button type="button" variant="destructive" className="self-start">
             <Trash2 aria-hidden="true" />
-            Delete my data
+            {t.deleteButton}
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete your account and all your data?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This cannot be undone. Type {DELETE_ACCOUNT_CONFIRMATION} and enter your password to confirm.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t.dialogTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.dialogDescription(DELETE_ACCOUNT_CONFIRMATION)}</AlertDialogDescription>
           </AlertDialogHeader>
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="delete-confirmation">Type {DELETE_ACCOUNT_CONFIRMATION} to confirm</Label>
+              <Label htmlFor="delete-confirmation">{t.confirmationLabel(DELETE_ACCOUNT_CONFIRMATION)}</Label>
               <Input
                 id="delete-confirmation"
                 autoComplete="off"
@@ -149,7 +150,7 @@ function DeleteDataSection() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="delete-password">Your password</Label>
+              <Label htmlFor="delete-password">{t.passwordLabel}</Label>
               <Input
                 id="delete-password"
                 type="password"
@@ -162,7 +163,7 @@ function DeleteDataSection() {
           </div>
 
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteAccount.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteAccount.isPending}>{t.cancel}</AlertDialogCancel>
             <Button
               type="button"
               variant="destructive"
@@ -174,7 +175,7 @@ function DeleteDataSection() {
                 })
               }
             >
-              {deleteAccount.isPending ? 'Deleting…' : 'Permanently delete'}
+              {deleteAccount.isPending ? t.deleting : t.confirmDelete}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

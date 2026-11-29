@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { useDashboardRecommendations } from '@/lib/dashboard/use-dashboard';
 import { useGoals } from '@/lib/goals/use-goals';
@@ -108,6 +109,36 @@ describe('RecommendationsPage', () => {
       await userEvent.click(screen.getByRole('checkbox', { name: /only guidance for my goals/i }));
       expect(screen.queryByText('See a doctor')).toBeNull();
       expect(screen.getByText('Squat gently')).toBeInTheDocument();
+    });
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('renders the heading, filters and priority labels in Hindi', async () => {
+      const user = userEvent.setup();
+      mockUseGoals.mockReturnValue({ data: { goals: ['SLEEP'] } });
+      mockUseDashboardRecommendations.mockReturnValue({ isLoading: false, isError: false, data: [FACE_HIGH, EYE_LOW], refetch: jest.fn() });
+      await renderInLanguage(<RecommendationsPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'सुझाव' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'जाँच के हिसाब से छाँटें' })).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'सिर्फ़ मेरे लक्ष्यों वाले सुझाव' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('combobox', { name: 'ज़रूरत के हिसाब से छाँटें' }));
+      expect(screen.getByRole('option', { name: 'सारे सुझाव' })).toBeInTheDocument();
+      await user.click(screen.getByRole('option', { name: 'ज़्यादा ज़रूरी' }));
+
+      // Recommendation text is AI output and stays as the server sent it.
+      expect(screen.getByText('See a doctor')).toBeInTheDocument();
+      expect(screen.queryByText('Blink more')).toBeNull();
+      expect(screen.getByText('2 में से 1 दिखाए जा रहे हैं')).toBeInTheDocument();
+    });
+
+    it('shows the error state in Hindi', async () => {
+      mockUseDashboardRecommendations.mockReturnValue({ isLoading: false, isError: true, data: undefined, refetch: jest.fn() });
+      await renderInLanguage(<RecommendationsPage />, 'hi');
+      expect(screen.getByRole('alert')).toHaveTextContent('आपके सुझाव लोड नहीं हो सके।');
     });
   });
 });

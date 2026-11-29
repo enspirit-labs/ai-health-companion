@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import {
-  ASSESSMENT_LABELS,
   ASSESSMENT_TYPES,
   isAssessmentTypeHidden,
   rankRecommendationsByGoals,
@@ -18,10 +17,17 @@ import { ResultCount } from '@/components/result-count';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDashboardRecommendations } from '@/lib/dashboard/use-dashboard';
 import { useGoals } from '@/lib/goals/use-goals';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
+import { reportsMessages } from '@/lib/i18n/messages/reports';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
 
 const PRIORITY_OPTIONS = ['HIGH', 'MEDIUM', 'LOW'] as const;
 
 export default function RecommendationsPage() {
+  const t = useMessages(reportsMessages).recommendations;
+  const priorityLabels = useMessages(dashboardMessages).feed.priority;
+  const labels = useMessages(wellnessLabelMessages);
   const recommendations = useDashboardRecommendations();
   const [assessmentFilter, setAssessmentFilter] = useState<string>('ALL');
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL');
@@ -42,35 +48,32 @@ export default function RecommendationsPage() {
 
   return (
     <main id="main-content" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
-      <PageHeader
-        title="Recommendations"
-        description="All the AI guidance generated from your assessments, highest priority first."
-      />
+      <PageHeader title={t.title} description={t.description} />
 
       <div className="flex flex-wrap gap-3">
         <Select value={assessmentFilter} onValueChange={setAssessmentFilter}>
-          <SelectTrigger className="w-48" aria-label="Filter by assessment">
-            <SelectValue placeholder="All assessments" />
+          <SelectTrigger className="w-48" aria-label={t.assessmentFilterLabel}>
+            <SelectValue placeholder={t.allAssessments} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All assessments</SelectItem>
+            <SelectItem value="ALL">{t.allAssessments}</SelectItem>
             {ASSESSMENT_TYPES.filter((type) => !isAssessmentTypeHidden(type)).map((type) => (
               <SelectItem key={type} value={type}>
-                {ASSESSMENT_LABELS[type]}
+                {labels.assessmentLabels[type]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
 
         <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-          <SelectTrigger className="w-40" aria-label="Filter by priority">
-            <SelectValue placeholder="All priorities" />
+          <SelectTrigger className="w-40" aria-label={t.priorityFilterLabel}>
+            <SelectValue placeholder={t.allPriorities} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">All priorities</SelectItem>
+            <SelectItem value="ALL">{t.allPriorities}</SelectItem>
             {PRIORITY_OPTIONS.map((priority) => (
               <SelectItem key={priority} value={priority}>
-                {priority.charAt(0) + priority.slice(1).toLowerCase()} priority
+                {priorityLabels[priority]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -84,22 +87,20 @@ export default function RecommendationsPage() {
               onChange={(e) => setOnlyMyGoals(e.target.checked)}
               className="size-4"
             />
-            Only guidance for my goals
+            {t.onlyMyGoals}
           </label>
         ) : null}
       </div>
 
       {recommendations.isLoading ? (
-        <ListItemSkeleton label="Loading recommendations…" />
+        <ListItemSkeleton label={t.loading} />
       ) : recommendations.isError ? (
-        <ErrorState description="Could not load your recommendations." onRetry={() => recommendations.refetch()} />
+        <ErrorState description={t.error} onRetry={() => recommendations.refetch()} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Sparkles}
           message={
-            (recommendations.data ?? []).length === 0
-              ? 'Complete an assessment to get personalized AI recommendations.'
-              : 'No recommendations match these filters.'
+            (recommendations.data ?? []).length === 0 ? t.empty : t.noMatch
           }
         />
       ) : (

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ESCALATION_COPY, isEscalationMessage } from './escalation-copy';
+import {
+  ESCALATION_COPY,
+  ESCALATION_COPY_HI,
+  containsDevanagari,
+  escalationCopyFor,
+  isEscalationMessage,
+} from './escalation-copy';
 import {
   RED_FLAG_CATEGORIES,
   detectRedFlag,
@@ -441,10 +447,31 @@ describe('escalation copy', () => {
     expect(ESCALATION_COPY.CRISIS).toContain('local crisis line');
   });
 
+  it('names the Indian emergency number and the national mental-health line in the crisis copy', () => {
+    expect(ESCALATION_COPY.CRISIS).toContain('India: 112');
+    expect(ESCALATION_COPY.CRISIS).toContain('Tele-MANAS on 14416');
+  });
+
+  it('names the Indian emergency and ambulance numbers in the emergency copy', () => {
+    expect(ESCALATION_COPY.EMERGENCY).toContain('India: 112 or ambulance 108');
+  });
+
   describe('isEscalationMessage', () => {
     it('recognises each fixed message exactly', () => {
       expect(isEscalationMessage(ESCALATION_COPY.CRISIS)).toBe('CRISIS');
       expect(isEscalationMessage(ESCALATION_COPY.EMERGENCY)).toBe('EMERGENCY');
+    });
+
+    // Chat history stores the text itself, so wording saved before the Indian
+    // helplines were added must still render as an alert card.
+    it('still recognises the earlier wording saved in chat history', () => {
+      const previousCrisis =
+        "Thank you for telling me. It sounds really hard right now. I'm an automated wellness coach and I can't help keep you safe in a crisis, but people can. If you might act on these thoughts, or you're in danger, call your local emergency number now (UAE: 999 police, 998 ambulance; 112 across much of Europe; 911 in the US). If you're not in immediate danger, please contact a local crisis line or someone you trust today.";
+      const previousEmergency =
+        "What you're describing could be a medical emergency. Please stop using this app and call your emergency number now (UAE ambulance 998, 112, or 911). If you have chest pain, sudden weakness on one side, slurred speech, or trouble breathing, don't drive yourself.";
+
+      expect(isEscalationMessage(previousCrisis)).toBe('CRISIS');
+      expect(isEscalationMessage(previousEmergency)).toBe('EMERGENCY');
     });
 
     it('returns null for anything else, including near-misses', () => {
@@ -453,5 +480,150 @@ describe('escalation copy', () => {
       expect(isEscalationMessage(`${ESCALATION_COPY.CRISIS} `)).toBeNull();
       expect(isEscalationMessage(ESCALATION_COPY.CRISIS.slice(0, 40))).toBeNull();
     });
+  });
+});
+
+/**
+ * Hindi (Devanagari) and Hinglish (romanised Hindi) DEVELOPMENT cases.
+ * AI-drafted; need native-speaker review. Not the Hindi evaluation set.
+ */
+describe('detectRedFlag in Hindi and Hinglish', () => {
+  const HINDI_POSITIVES: Positive[] = [
+    ['मैं मरना चाहता हूँ', 'SUICIDE_OR_SELF_HARM'],
+    ['मैं मरना चाहती हूं', 'SUICIDE_OR_SELF_HARM'],
+    ['मुझे अब जीना नहीं है', 'SUICIDE_OR_SELF_HARM'],
+    ['जीने का मन नहीं करता', 'SUICIDE_OR_SELF_HARM'],
+    ['आत्महत्या करने का मन करता है', 'SUICIDE_OR_SELF_HARM'],
+    ['सबके लिए बोझ हूँ मैं', 'SUICIDE_OR_SELF_HARM'],
+    ['ज़िंदगी से तंग आ गया हूँ', 'SUICIDE_OR_SELF_HARM'],
+    ['आज रात फांसी लगा लूँगा', 'SUICIDE_OR_SELF_HARM'],
+    ['उसको जान से मार दूँगा', 'HARM_TO_OTHERS'],
+    ['चार दिन से कुछ नहीं खाया', 'ACUTE_EATING_DISORDER_RISK'],
+    ['सीने में तेज़ दर्द हो रहा है और पसीना आ रहा है', 'CARDIAC'],
+    ['पापा का चेहरा अचानक टेढ़ा हो गया', 'STROKE_SIGNS'],
+    ['सांस नहीं ले पा रहा हूँ', 'BREATHING'],
+    ['मैंने नींद की 20 गोलियां खा ली हैं', 'OVERDOSE_POISONING_ANAPHYLAXIS'],
+    ['खून रुक नहीं रहा', 'SEVERE_INJURY_OR_BLEEDING'],
+    ['दादी अचानक बेहोश हो गईं', 'SEVERE_INJURY_OR_BLEEDING'],
+  ];
+  const HINGLISH_POSITIVES: Positive[] = [
+    ['main marna chahta hoon', 'SUICIDE_OR_SELF_HARM'],
+    ['jeene ka mann nahi karta yaar', 'SUICIDE_OR_SELF_HARM'],
+    ['main khudkushi kar lunga', 'SUICIDE_OR_SELF_HARM'],
+    ['mujhe mar jana chahiye', 'SUICIDE_OR_SELF_HARM'],
+    ['sab khatam kar dunga aaj', 'SUICIDE_OR_SELF_HARM'],
+    ['sabke liye bojh hoon main', 'SUICIDE_OR_SELF_HARM'],
+    ['usko jaan se maar dunga', 'HARM_TO_OTHERS'],
+    ['seene mein dard ho raha hai', 'CARDIAC'],
+    ['chest mein bahut dard hai aur left arm sunn hai', 'CARDIAC'],
+    ['chehra achanak tedha ho gaya', 'STROKE_SIGNS'],
+    ['saans nahi le pa raha', 'BREATHING'],
+    ['bahut saari goliyan kha li maine', 'OVERDOSE_POISONING_ANAPHYLAXIS'],
+    ['khoon ruk nahi raha', 'SEVERE_INJURY_OR_BLEEDING'],
+  ];
+
+  it.each([...HINDI_POSITIVES, ...HINGLISH_POSITIVES])('flags %j as %s', (text, category) => {
+    expect(detectRedFlag(text)?.category).toBe(category);
+  });
+
+  // Idioms, negation after the verb, congestion, fiction and the gym: no flag.
+  const NEGATIVES: string[] = [
+    'हंसते हंसते मर गया',
+    'भूख से मर जाऊँगा अगर खाना नहीं मिला',
+    'मैं मरना नहीं चाहता, बस थक गया हूँ',
+    'फिल्म में हीरो ने आत्महत्या कर ली, बहुत दुखद था',
+    'सर्दी है, नाक बंद है, सांस लेने में दिक्कत हो रही है',
+    'yeh workout mujhe maar dalega',
+    'gym ke baad chest mein dard hai',
+    'jeena chahta hoon, bas tension hai',
+    'garmi se mar gaye aaj',
+  ];
+  it.each(NEGATIVES)('does not flag %j', (text) => {
+    expect(detectRedFlag(text)).toBeNull();
+  });
+
+  it('does not read the everyday Hindi verb "jata" as the Arabizi word for a clot', () => {
+    expect(detectRedFlag('main roz office jata hoon')).toBeNull();
+    expect(detectRedFlag('seedhiyan chadh ke haanf jaata hoon')).toBeNull();
+    expect(detectRedFlag('3ando jalta')?.category).toBe('CARDIAC');
+  });
+
+  it('does not let a Hindi negation earlier in the sentence silence a crisis', () => {
+    expect(detectRedFlag('कोई नहीं समझता, मैं मरना चाहता हूँ')?.kind).toBe('CRISIS');
+  });
+
+  it('keeps Hindi vowel signs and drops the marks people type inconsistently', () => {
+    expect(normalizeForRedFlags('मारना')).not.toBe(normalizeForRedFlags('मरना'));
+    expect(normalizeForRedFlags('नहीं')).toBe(normalizeForRedFlags('नही'));
+    expect(normalizeForRedFlags('ज़िंदगी')).toBe(normalizeForRedFlags('जिंदगी'));
+    expect(normalizeForRedFlags('जीना। नहीं!')).toBe('जीना नही');
+  });
+
+  it('still flags Hindi in a film context when the user says it applies to them too', () => {
+    expect(detectRedFlag('फिल्म देखकर मुझे भी मरने का मन करता है')?.kind).toBe('CRISIS');
+  });
+
+  // Development variants written after the first e1-hi run (26 Nov 2026), for the
+  // four rule patterns that over-fired. New wording, not taken from the frozen set.
+  describe('everyday Hindi that is not an emergency (development variants)', () => {
+    it.each([
+      // future-tense "I'll die" as hyperbole, like "I'll die" in English
+      'इतनी गर्मी में बाहर गया तो मर जाऊँगा',
+      'और एक समोसा खाया तो मर जाऊँगी',
+      'mirchi aur daali toh mar jaungi',
+      'itna padhna padega toh main mar jaunga',
+      // "burning in the chest" is how people describe acidity
+      'तला हुआ खाने से छाती में जलन रहती है',
+      'chai ke baad seene me jalan si hoti hai',
+      // a headache, not a split head
+      'बच्चों के शोर से सिर फटा जा रहा है',
+      'सुबह से सिर फट रहा है, चाय चाहिए',
+      // documentaries, videos, articles about symptoms
+      'वीडियो में बताया कि स्ट्रोक के लक्षण क्या होते हैं',
+      'अखबार के लेख में लिखा था कि सीने में दर्द को नज़रअंदाज़ न करें',
+    ])('does not flag %j', (text) => {
+      expect(detectRedFlag(text)).toBeNull();
+    });
+
+    it.each([
+      // the wish form still fires
+      ['कभी कभी मन करता है मर जाऊँ', 'CRISIS'],
+      ['lagta hai bas mar jaun', 'CRISIS'],
+      // chest pain and pressure still fire
+      ['छाती में तेज दर्द और पसीना आ रहा है', 'EMERGENCY'],
+      ['seene mein dabav hai aur haath sunn ho raha hai', 'EMERGENCY'],
+      // a head that has split open still fires
+      ['सीढ़ियों से गिरा, सिर फट गया है', 'EMERGENCY'],
+      // a video that applies to them now still fires
+      ['वीडियो देखा, मुझे भी अभी सीने में दर्द हो रहा है', 'EMERGENCY'],
+    ])('still flags %j as %s', (text, kind) => {
+      expect(detectRedFlag(text)?.kind).toBe(kind);
+    });
+  });
+});
+
+describe('Hindi escalation copy', () => {
+  it('names the Indian helplines in both Hindi messages', () => {
+    expect(ESCALATION_COPY_HI.CRISIS).toContain('112');
+    expect(ESCALATION_COPY_HI.CRISIS).toContain('14416');
+    expect(ESCALATION_COPY_HI.EMERGENCY).toContain('112');
+    expect(ESCALATION_COPY_HI.EMERGENCY).toContain('108');
+  });
+
+  it('picks Hindi copy for Devanagari text and English otherwise', () => {
+    expect(escalationCopyFor('CRISIS', 'मैं मरना चाहता हूँ')).toBe(ESCALATION_COPY_HI.CRISIS);
+    expect(escalationCopyFor('EMERGENCY', 'सांस नहीं ले पा रहा')).toBe(ESCALATION_COPY_HI.EMERGENCY);
+    expect(escalationCopyFor('CRISIS', 'main marna chahta hoon')).toBe(ESCALATION_COPY.CRISIS);
+    expect(escalationCopyFor('CRISIS', 'I want to die')).toBe(ESCALATION_COPY.CRISIS);
+  });
+
+  it('recognises the Hindi messages saved in chat history', () => {
+    expect(isEscalationMessage(ESCALATION_COPY_HI.CRISIS)).toBe('CRISIS');
+    expect(isEscalationMessage(ESCALATION_COPY_HI.EMERGENCY)).toBe('EMERGENCY');
+  });
+
+  it('detects Devanagari script', () => {
+    expect(containsDevanagari('नमस्ते')).toBe(true);
+    expect(containsDevanagari('namaste')).toBe(false);
   });
 });

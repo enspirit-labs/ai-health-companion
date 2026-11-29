@@ -16,10 +16,14 @@ import { FormField } from '@/components/form-field';
 import { Input } from '@/components/ui/input';
 import { ClientApiError } from '@/lib/api/client-fetch';
 import { useSignup } from '@/lib/auth/use-auth';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { signupMessages } from '@/lib/i18n/messages/signup';
 
 export default function SignupPage() {
   const router = useRouter();
   const signup = useSignup();
+  const t = useMessages(signupMessages);
+  const fieldError = (message: string | undefined) => (message ? (t.validation[message] ?? message) : undefined);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const {
@@ -68,12 +72,12 @@ export default function SignupPage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Create your account</CardTitle>
-        <CardDescription>Start your guided wellness assessment.</CardDescription>
+        <CardTitle>{t.title}</CardTitle>
+        <CardDescription>{t.description}</CardDescription>
       </CardHeader>
       <CardContent className="pb-6">
         <form onSubmit={onSubmit} className="space-y-4" noValidate>
-          <FormField label="Full name" htmlFor="fullName" error={errors.fullName?.message}>
+          <FormField label={t.fullName} htmlFor="fullName" error={fieldError(errors.fullName?.message)}>
             <Input
               id="fullName"
               autoComplete="name"
@@ -81,7 +85,7 @@ export default function SignupPage() {
             />
           </FormField>
 
-          <FormField label="Email" htmlFor="email" error={errors.email?.message}>
+          <FormField label={t.email} htmlFor="email" error={fieldError(errors.email?.message)}>
             <Input
               id="email"
               type="email"
@@ -90,7 +94,7 @@ export default function SignupPage() {
             />
           </FormField>
 
-          <FormField label="Password" htmlFor="password" error={errors.password?.message}>
+          <FormField label={t.password} htmlFor="password" error={fieldError(errors.password?.message)}>
             <div className="relative">
               <Input
                 id="password"
@@ -106,8 +110,8 @@ export default function SignupPage() {
               />
               <button
                 type="button"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                title={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t.hidePassword : t.showPassword}
+                title={showPassword ? t.hidePassword : t.showPassword}
                 className="absolute inset-y-0 right-0 flex cursor-pointer items-center pr-3 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setShowPassword((prev) => !prev)}
               >
@@ -117,9 +121,9 @@ export default function SignupPage() {
           </FormField>
 
           <FormField
-            label="Confirm password"
+            label={t.confirmPassword}
             htmlFor="confirmPassword"
-            error={errors.confirmPassword?.message}
+            error={fieldError(errors.confirmPassword?.message)}
           >
             <div className="relative">
               <Input
@@ -136,8 +140,8 @@ export default function SignupPage() {
               />
               <button
                 type="button"
-                aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                title={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                aria-label={showConfirmPassword ? t.hideConfirmPassword : t.showConfirmPassword}
+                title={showConfirmPassword ? t.hideConfirmPassword : t.showConfirmPassword}
                 className="absolute inset-y-0 right-0 flex cursor-pointer items-center pr-3 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
               >
@@ -147,45 +151,39 @@ export default function SignupPage() {
           </FormField>
 
           <div className="space-y-3 rounded-lg border p-3">
-            <p className="text-xs text-muted-foreground">
-              Some assessments use your camera or microphone. You can change these later, and nothing is
-              captured without asking again first.
-            </p>
+            <p className="text-xs text-muted-foreground">{t.deviceNote}</p>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={consentCamera}
                 onCheckedChange={(checked) => setValue('consentCamera', checked === true)}
               />
-              I consent to camera access for visual assessments
+              {t.consentCamera}
             </label>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={consentMicrophone}
                 onCheckedChange={(checked) => setValue('consentMicrophone', checked === true)}
               />
-              I consent to microphone access for voice assessments
+              {t.consentMicrophone}
             </label>
-            {/* Consent wording: needs review by the privacy owner. Optional and unchecked by default. */}
+            {/* Consent wording (English and Hindi) approved by the privacy owner, 26 Nov 2026. Optional and unchecked by default. */}
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={consentAiProcessing}
                 onCheckedChange={(checked) => setValue('consentAiProcessing', checked === true)}
               />
-              <span>
-                I agree that my answers, photos and chat messages are sent to Anthropic (USA) so the AI can
-                analyse them and reply. I can withdraw this at any time in Settings. (Optional.)
-              </span>
+              <span>{t.consentAiProcessing}</span>
             </label>
             <label className="flex items-start gap-2 text-sm">
               <Checkbox
                 checked={confirmedAdult}
                 onCheckedChange={(checked) => setValue('confirmedAdult', (checked === true) as true)}
               />
-              I am 18 or older
+              {t.confirmedAdult}
             </label>
             {errors.confirmedAdult ? (
               <p role="alert" className="text-xs text-destructive">
-                {errors.confirmedAdult.message}
+                {fieldError(errors.confirmedAdult.message)}
               </p>
             ) : null}
             <label className="flex items-start gap-2 text-sm">
@@ -194,20 +192,20 @@ export default function SignupPage() {
                 onCheckedChange={(checked) => setValue('acceptedTerms', (checked === true) as true)}
               />
               <span>
-                I accept the{' '}
+                {t.acceptBefore}{' '}
                 <Link href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">
-                  terms
+                  {t.terms}
                 </Link>{' '}
-                and{' '}
+                {t.and}{' '}
                 <Link href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4">
-                  privacy policy
+                  {t.privacyPolicy}
                 </Link>
-                , and understand this app provides wellness self-checks only and is not a medical service
+                {t.acceptAfter}
               </span>
             </label>
             {errors.acceptedTerms ? (
               <p role="alert" className="text-xs text-destructive">
-                {errors.acceptedTerms.message}
+                {fieldError(errors.acceptedTerms.message)}
               </p>
             ) : null}
           </div>
@@ -215,14 +213,14 @@ export default function SignupPage() {
           {errors.root ? <Alert variant="error">{errors.root.message}</Alert> : null}
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Creating account…' : 'Create account'}
+            {isSubmitting ? t.submitting : t.submit}
           </Button>
         </form>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Already have an account?{' '}
+          {t.haveAccount}{' '}
           <Link href="/login" className="text-primary underline-offset-4 hover:underline">
-            Sign in
+            {t.signIn}
           </Link>
         </p>
       </CardContent>

@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { commonMessages } from '@/lib/i18n/messages/common';
 import { isNavLinkActive, NAV_LINKS } from '@/lib/nav-links';
 
 /**
@@ -19,6 +21,7 @@ import { isNavLinkActive, NAV_LINKS } from '@/lib/nav-links';
  * reached — so the footer stays readable and no padding-offset hack is needed.
  */
 export function MobileTabBar() {
+  const m = useMessages(commonMessages);
   const pathname = usePathname();
 
   return (
@@ -40,7 +43,7 @@ export function MobileTabBar() {
                 // short label plus an `sr-only` full one: the accessible name is
                 // then computed from contents and concatenates the two into
                 // "GuidanceRecommendations".
-                aria-label={link.label}
+                aria-label={m.nav[link.href]?.label ?? link.label}
                 // aria-current is what tells a screen reader which tab you're
                 // on; the color change alone conveys it to sighted users only.
                 aria-current={isActive ? 'page' : undefined}
@@ -50,8 +53,8 @@ export function MobileTabBar() {
                 )}
               >
                 <Icon className="size-5 shrink-0" aria-hidden="true" />
-                <span aria-hidden="true" className="w-full truncate text-[0.6875rem] leading-none font-medium">
-                  {link.shortLabel}
+                <span aria-hidden="true" className="w-full truncate text-[0.8125rem] leading-none font-medium">
+                  {m.nav[link.href]?.shortLabel ?? link.shortLabel}
                 </span>
               </Link>
             </li>

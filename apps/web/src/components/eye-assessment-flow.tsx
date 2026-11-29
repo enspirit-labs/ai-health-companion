@@ -6,12 +6,11 @@ import { CompletionCard } from '@/components/completion-card';
 import { ContrastSensitivityTest } from '@/components/eye-tests/contrast-sensitivity-test';
 import { ScreenComfortQuestionnaire } from '@/components/eye-tests/screen-comfort-questionnaire';
 import { FaceMeshCapture, type HeadDirection } from '@/components/face-mesh-capture';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
-const DIRECTIONS: Array<{ key: HeadDirection; prompt: string }> = [
-  { key: 'center', prompt: 'Look straight ahead at the camera' },
-  { key: 'left', prompt: 'Turn your head slightly to look left' },
-  { key: 'right', prompt: 'Turn your head slightly to look right' },
-];
+// Prompts live in the message file, under eyeFlow.directions[key].
+const DIRECTIONS: Array<{ key: HeadDirection }> = [{ key: 'center' }, { key: 'left' }, { key: 'right' }];
 
 // `dryEyeQuestionnaire` is the stored result key for the screen-comfort
 // habits questionnaire — kept as-is so existing results stay readable.
@@ -37,18 +36,19 @@ export function EyeAssessmentFlow({
   onComplete,
 }: Props) {
   const { mediaAssets, testResults, isReadyToComplete } = state;
+  const messages = useMessages(cameraAssessmentMessages);
 
   const nextDirection = DIRECTIONS.find((d) => !mediaAssets.some((m) => m.captureLabel === d.key));
   if (nextDirection) {
     return (
       <div className="flex flex-col items-center gap-4">
         <p className="text-xs text-muted-foreground">
-          Photo {mediaAssets.length + 1} of {DIRECTIONS.length}
+          {messages.common.photoStep(mediaAssets.length + 1, DIRECTIONS.length)}
         </p>
         <FaceMeshCapture
           key={nextDirection.key}
           isSubmitting={isUploading}
-          promptText={nextDirection.prompt}
+          promptText={messages.eyeFlow.directions[nextDirection.key]}
           requiredRegions={['eyes']}
           assessmentKind="eye"
           // Every step needs its own pose check — straight-ahead is
@@ -81,8 +81,8 @@ export function EyeAssessmentFlow({
 
   return (
     <CompletionCard
-      title="All photos and checks complete. Ready to see your result."
-      actionLabel="Get my result"
+      title={messages.eyeFlow.complete}
+      actionLabel={messages.common.getMyResult}
       isActionDisabled={!isReadyToComplete}
       isActionPending={isCompleting}
       onAction={onComplete}

@@ -11,6 +11,7 @@ import type { FeatureFlags } from './dashboard';
 export const ASSESSMENT_TYPE_FEATURE_FLAGS = {
   VOICE: { key: 'assessment_voice', field: 'assessmentVoice' },
   TONGUE: { key: 'assessment_tongue', field: 'assessmentTongue' },
+  VITALS: { key: 'assessment_vitals', field: 'assessmentVitals' },
 } as const satisfies Partial<Record<AssessmentType, { key: string; field: keyof FeatureFlags }>>;
 
 type FlaggedAssessmentType = keyof typeof ASSESSMENT_TYPE_FEATURE_FLAGS;

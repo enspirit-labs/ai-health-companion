@@ -24,6 +24,10 @@ import { UpcomingAssessmentsGrid } from '@/components/dashboard/upcoming-assessm
 import { WeeklyActionsCard } from '@/components/weekly-actions-card';
 import { RecommendationsFeed } from '@/components/dashboard/recommendations-feed';
 import { useCurrentUser } from '@/lib/auth/use-auth';
+import { DEFAULT_LANGUAGE } from '@/lib/i18n/language';
+import { useLanguage, useMessages } from '@/lib/i18n/language-provider';
+import { dashboardMessages } from '@/lib/i18n/messages/dashboard';
+import { wellnessLabelMessages } from '@/lib/i18n/messages/wellness-labels';
 import { useFeatureFlags } from '@/lib/feature-flags/use-feature-flags';
 import {
   useAssessmentHistory,
@@ -40,6 +44,9 @@ export default function DashboardPage() {
   const { data: user } = useCurrentUser();
   const { data: featureFlags } = useFeatureFlags();
   const [showConfetti, setShowConfetti] = useState(false);
+  const t = useMessages(dashboardMessages).page;
+  const labels = useMessages(wellnessLabelMessages);
+  const { language } = useLanguage();
 
   useEffect(() => {
     if (window.location.search.includes('celebrated=true')) {
@@ -63,23 +70,23 @@ export default function DashboardPage() {
     }
   }, [user, router]);
 
-return (
+  return (
     <main id="main-content" className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
       <PageHeader
-        title={`Welcome back${user ? `, ${user.fullName.split(' ')[0]}` : ''}`}
-        description="Here's your wellness overview."
+        title={t.welcomeBack(user ? user.fullName.split(' ')[0] : null)}
+        description={t.overview}
       />
 
       <div className="grid gap-4 md:grid-cols-[1fr_2fr]">
         <Card className="justify-center">
           <CardContent className="flex flex-col items-center gap-2 px-6 py-6 text-center">
-            <p className="text-sm text-muted-foreground">Overall wellness score</p>
+            <p className="text-sm text-muted-foreground">{t.overallScore}</p>
             {summary.isLoading ? (
               <Skeleton className="h-16 w-24" />
             ) : summary.isError ? (
               <ErrorState
                 className="py-2"
-                description="Could not load your wellness score."
+                description={t.scoreError}
                 onRetry={() => summary.refetch()}
               />
             ) : summary.data?.hasData ? (
@@ -87,14 +94,13 @@ return (
                 <p className="text-6xl font-semibold tabular-nums">{Math.round(summary.data.overallScore!)}</p>
                 {summary.data.riskLevel ? <RiskLevelBadge riskLevel={summary.data.riskLevel} /> : null}
                 <p className="text-xs text-muted-foreground">
-                  Based on your latest {summary.data.includedTypes.length}{' '}
-                  {summary.data.includedTypes.length === 1 ? 'assessment' : 'assessments'}
+                  {t.basedOn(summary.data.includedTypes.length)}
                 </p>
               </>
             ) : (
               <>
                 <p className="text-6xl font-semibold text-muted-foreground/40">—</p>
-                <p className="text-xs text-muted-foreground">Complete an assessment to see your score</p>
+                <p className="text-xs text-muted-foreground">{t.noScore}</p>
               </>
             )}
           </CardContent>
@@ -108,7 +114,8 @@ return (
                 .map((d) => (
                   <StatCard
                     key={d.key}
-                    label={d.label}
+                    // English keeps the server's label; other languages look it up by key.
+                    label={language === DEFAULT_LANGUAGE ? d.label : labels.dimensionLabels[d.key]}
                     score={d.score}
                     href={dashboardDimensionHref(d.key, d.score, featureFlags)}
                   />
@@ -118,14 +125,14 @@ return (
 
       <Card>
         <CardHeader>
-          <CardTitle>Wellness trend</CardTitle>
-          <CardDescription>Your overall score over the last 30 days.</CardDescription>
+          <CardTitle>{t.trendTitle}</CardTitle>
+          <CardDescription>{t.trendDescription}</CardDescription>
         </CardHeader>
         <CardContent>
           {trends.isLoading ? (
             <Skeleton className="h-64 w-full" />
           ) : trends.isError ? (
-            <ErrorState description="Could not load your wellness trend." onRetry={() => trends.refetch()} />
+            <ErrorState description={t.trendError} onRetry={() => trends.refetch()} />
           ) : (
             <WellnessTrendChart data={trends.data ?? []} />
           )}
@@ -144,19 +151,19 @@ return (
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Upcoming assessments</CardTitle>
-            <CardDescription>Modules you haven&apos;t completed yet.</CardDescription>
+            <CardTitle>{t.upcomingTitle}</CardTitle>
+            <CardDescription>{t.upcomingDescription}</CardDescription>
             <CardAction>
               <Button asChild variant="ghost" size="sm">
-                <Link href="/assessments">View all</Link>
+                <Link href="/assessments">{t.viewAll}</Link>
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent>
             {upcoming.isLoading ? (
-              <LoadingState label="Loading upcoming assessments…" />
+              <LoadingState label={t.upcomingLoading} />
             ) : upcoming.isError ? (
-              <ErrorState description="Could not load upcoming assessments." onRetry={() => upcoming.refetch()} />
+              <ErrorState description={t.upcomingError} onRetry={() => upcoming.refetch()} />
             ) : (
               <UpcomingAssessmentsGrid types={upcoming.data ?? []} />
             )}
@@ -169,20 +176,20 @@ return (
               <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
                 <Sparkles className="size-3.5" aria-hidden="true" />
               </div>
-              AI Recommendations
+              {t.recsTitle}
             </CardTitle>
-            <CardDescription>Your top guidance, highest priority first</CardDescription>
+            <CardDescription>{t.recsDescription}</CardDescription>
             <CardAction>
               <Button asChild variant="ghost" size="sm">
-                <Link href="/recommendations">View all</Link>
+                <Link href="/recommendations">{t.viewAll}</Link>
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent>
             {recommendations.isLoading ? (
-              <LoadingState label="Loading recommendations…" />
+              <LoadingState label={t.recsLoading} />
             ) : recommendations.isError ? (
-              <ErrorState description="Could not load your recommendations." onRetry={() => recommendations.refetch()} />
+              <ErrorState description={t.recsError} onRetry={() => recommendations.refetch()} />
             ) : (
               // Already priority-sorted server-side — the top 3 are the most
               // important ones, not an arbitrary slice. A dashboard should
@@ -194,19 +201,19 @@ return (
 
         <Card>
           <CardHeader>
-            <CardTitle>Assessment history</CardTitle>
-            <CardDescription>Your completed wellness assessments.</CardDescription>
+            <CardTitle>{t.historyTitle}</CardTitle>
+            <CardDescription>{t.historyDescription}</CardDescription>
             <CardAction>
               <Button asChild variant="ghost" size="sm">
-                <Link href="/assessments/history">View all</Link>
+                <Link href="/assessments/history">{t.viewAll}</Link>
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent>
             {history.isLoading ? (
-              <LoadingState label="Loading assessment history…" />
+              <LoadingState label={t.historyLoading} />
             ) : history.isError ? (
-              <ErrorState description="Could not load your assessment history." onRetry={() => history.refetch()} />
+              <ErrorState description={t.historyError} onRetry={() => history.refetch()} />
             ) : (
               <AssessmentHistoryList items={(history.data ?? []).slice(0, 4)} />
             )}
@@ -215,19 +222,19 @@ return (
 
         <Card>
           <CardHeader>
-            <CardTitle>Recent reports</CardTitle>
-            <CardDescription>Generated wellness reports.</CardDescription>
+            <CardTitle>{t.reportsTitle}</CardTitle>
+            <CardDescription>{t.reportsDescription}</CardDescription>
             <CardAction>
               <Button asChild variant="ghost" size="sm">
-                <Link href="/reports">View all</Link>
+                <Link href="/reports">{t.viewAll}</Link>
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent>
             {reports.isLoading ? (
-              <LoadingState label="Loading recent reports…" />
+              <LoadingState label={t.reportsLoading} />
             ) : reports.isError ? (
-              <ErrorState description="Could not load your recent reports." onRetry={() => reports.refetch()} />
+              <ErrorState description={t.reportsError} onRetry={() => reports.refetch()} />
             ) : (
               <ReportList
                 reports={reports.data ?? []}
@@ -235,7 +242,7 @@ return (
                 emptyState={
                   <EmptyState
                     icon={FileText}
-                    message="No reports yet. These are generated after your first completed assessment."
+                    message={t.reportsEmpty}
                   />
                 }
               />

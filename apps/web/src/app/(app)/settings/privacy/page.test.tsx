@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 import { useCurrentUser } from '@/lib/auth/use-auth';
 import { useUpdateConsent } from '@/lib/consent/use-consent';
@@ -53,5 +54,27 @@ describe('PrivacySettingsPage', () => {
     mockUseUpdateConsent.mockReturnValue({ isPending: false, isError: true, mutate });
     render(<PrivacySettingsPage />);
     expect(screen.getByRole('alert')).toHaveTextContent(/couldn.t save/i);
+  });
+
+  describe('language', () => {
+    afterEach(() => clearSavedLanguage());
+
+    it('renders the heading, switches and privacy-policy link in Hindi', async () => {
+      await renderInLanguage(<PrivacySettingsPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'प्राइवेसी सेटिंग्स' })).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'कैमरा' })).toBeChecked();
+      expect(screen.getByRole('switch', { name: 'माइक्रोफ़ोन' })).not.toBeChecked();
+      expect(screen.getByRole('switch', { name: 'AI से जाँच' })).toBeChecked();
+      expect(screen.getByText(/Anthropic \(अमेरिका\)/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'प्राइवेसी पॉलिसी' })).toHaveAttribute('href', '/privacy');
+      expect(screen.queryByText('Camera')).toBeNull();
+    });
+
+    it('asks a signed-out visitor to sign in, in Hindi', async () => {
+      mockUseCurrentUser.mockReturnValue({ isLoading: false, data: null });
+      await renderInLanguage(<PrivacySettingsPage />, 'hi');
+      expect(screen.getByRole('link', { name: 'साइन इन करें' })).toHaveAttribute('href', '/login');
+    });
   });
 });

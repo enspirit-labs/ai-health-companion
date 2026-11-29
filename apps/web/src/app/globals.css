@@ -173,9 +173,12 @@
   /* Bumped 20% over Tailwind's stock scale — the app read too small/cramped
      at the defaults. Line-heights are unitless ratios in Tailwind's default
      theme (e.g. --text-sm--line-height: calc(1.25 / 0.875)), so they scale
-     proportionally with these automatically and don't need overriding. */
-  --text-xs: 0.9rem;
-  --text-sm: 0.875rem;
+     proportionally with these automatically and don't need overriding.
+     text-sm is the most-used size: 16px, with text-xs just below it at 15px
+     (text-sm had been 14px, smaller than text-xs). Hindi sizes and
+     line heights are set separately below. */
+  --text-xs: 0.9375rem;
+  --text-sm: 1rem;
   --text-base: 1.2rem;
   --text-lg: 1.35rem;
   --text-xl: 1.5rem;
@@ -239,12 +242,43 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --font-sans: var(--font-instrument-sans);
+  /* Noto Sans Devanagari supplies the Hindi letters in every font stack, so
+     Hindi looks the same on every device instead of using whatever font the
+     device has. Latin text still uses the fonts listed first. */
+  --font-sans: var(--font-instrument-sans), var(--font-noto-devanagari);
   /* DM Mono is reserved for small caption/data-style text (tracked
      uppercase labels, code-like content) — never for headings. See
      font-serif-accent below for the editorial accent role. */
-  --font-mono: var(--font-dm-mono);
-  --font-serif-accent: var(--font-lora);
+  --font-mono: var(--font-dm-mono), var(--font-noto-devanagari);
+  --font-serif-accent: var(--font-lora), var(--font-noto-devanagari);
+}
+
+/* Hindi. Applies when Hindi is chosen: the language provider sets
+   <html lang="hi">. Devanagari reads smaller than Latin at the same size, and
+   its vowel signs sit above and below the letters, so Hindi gets slightly
+   larger text and more line height. Sizes from 3xl up are left as they are.
+   No letter spacing for Hindi: it breaks the line along the top that joins the
+   letters of a word, so the tracking utilities are switched off in Hindi. */
+:root:lang(hi) {
+  --text-xs: 1rem;
+  --text-xs--line-height: 1.6;
+  --text-sm: 1.0625rem;
+  --text-sm--line-height: 1.6;
+  --text-base: 1.275rem;
+  --text-base--line-height: 1.65;
+  --text-lg: 1.425rem;
+  --text-lg--line-height: 1.6;
+  --text-xl: 1.575rem;
+  --text-xl--line-height: 1.5;
+  --text-2xl: 1.875rem;
+  --text-2xl--line-height: 1.4;
+  --text-3xl--line-height: 1.3;
+  --text-4xl--line-height: 1.25;
+  line-height: 1.65;
+}
+
+:root:lang(hi) :is(.tracking-tight, .tracking-wide) {
+  letter-spacing: normal;
 }
 
 @layer base {
@@ -642,4 +676,10 @@
     border-radius: 60% 40% 45% 55% / 40% 60% 55% 45%;
     transform: rotate(4deg) scale(1.04);
   }
+}
+
+/* Voice input level cue in the coach composer. */
+@keyframes voice-level {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
 }

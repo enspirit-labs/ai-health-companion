@@ -32,6 +32,7 @@ import { selectMixedQuota } from '../common/mixed-quota.util';
 import { generateTangoPuzzle } from '../common/tango-generator';
 import { AI_PROVIDER, type AiProvider } from '../ai/ai-provider.interface';
 import { composeSystemPrompt } from '../ai/compose-system-prompt';
+import type { OutputLanguage } from '@aidoctor/shared';
 
 const PULSE_GAME_PROMPT_KEY = 'dashboard.pulse_game.pinpoint.system';
 const DEFAULT_PULSE_GAME_PROMPT =
@@ -290,7 +291,7 @@ export class DashboardService {
    * today's answers (current build:
    * Tango + Pinpoint only, vibe-selected, no rotation needed yet).
    */
-  async getRecommendedAssessment(userId: string): Promise<SomethingNewToTry> {
+  async getRecommendedAssessment(userId: string, language: OutputLanguage = 'en'): Promise<SomethingNewToTry> {
     if (!(await this.featureFlags.isEnabled('daily_pulse'))) {
       throw new NotFoundException(DAILY_PULSE_UNAVAILABLE_MESSAGE);
     }
@@ -298,7 +299,7 @@ export class DashboardService {
     if (await this.featureFlags.isEnabled('daily_pulse_games')) {
       const todaysPulse = await this.findTodaysCompletedPulse(userId);
       if (todaysPulse) {
-        const { game, vibe } = await this.getOrCreateTodaysGame(userId, todaysPulse);
+        const { game, vibe } = await this.getOrCreateTodaysGame(userId, todaysPulse, language);
         return {
           kind: 'GAME',
           game,
@@ -404,6 +405,7 @@ export class DashboardService {
   private async getOrCreateTodaysGame(
     userId: string,
     pulse: { id: string },
+    language: OutputLanguage = 'en',
   ): Promise<{ game: PulseGame; vibe: PulseVibe }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } });
     const dateKey = dateKeyInZone(new Date(), user?.timezone ?? null);
@@ -419,7 +421,7 @@ export class DashboardService {
 
     const game: PulseGame = vibe.calm
       ? generateTangoPuzzle(size, vibe.energy)
-      : await this.generatePinpointOrFallback(vibe, size);
+      : await this.generatePinpointOrFallback(vibe, size, language);
 
     const created = await this.prisma.dailyPulseGame.upsert({
       where: { userId_dateKey: { userId, dateKey } },
@@ -485,7 +487,11 @@ export class DashboardService {
   /** Retries once on failure, then falls back to Tango (deterministic, cannot
    * fail) rather than all the way back to the stale-assessment card — the
    * user still gets a game that day, just not the LLM-generated one. */
-  private async generatePinpointOrFallback(vibe: ReturnType<typeof computeVibe>, size: 4 | 6): Promise<PulseGame> {
+  private async generatePinpointOrFallback(
+    vibe: ReturnType<typeof computeVibe>,
+    size: 4 | 6,
+    language: OutputLanguage = 'en',
+  ): Promise<PulseGame> {
     const promptTemplate = await this.prisma.aiPromptTemplate.findFirst({
       where: { key: PULSE_GAME_PROMPT_KEY, isActive: true },
     });
@@ -498,6 +504,7 @@ export class DashboardService {
           vibe,
           difficulty: vibe.difficulty,
           systemPrompt,
+          language,
         });
         return { type: 'PINPOINT', ...content };
       } catch (error) {

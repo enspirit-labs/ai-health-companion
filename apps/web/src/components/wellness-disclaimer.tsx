@@ -1,15 +1,19 @@
-import { WELLNESS_DISCLAIMER } from '@aidoctor/shared';
+'use client';
+
 import { ShieldAlert } from 'lucide-react';
 import Link from 'next/link';
 
 import { EnspiritLogo } from '@/components/enspirit-logo';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { commonMessages } from '@/lib/i18n/messages/common';
 
 /**
  * Rendered in the root layout so it appears on every page without each
  * feature having to remember to include it.
  */
 export function WellnessDisclaimer({ className }: { className?: string }) {
+  const m = useMessages(commonMessages);
   return (
     <footer
       role="contentinfo"
@@ -36,28 +40,29 @@ export function WellnessDisclaimer({ className }: { className?: string }) {
             href="/privacy"
             className="py-1.5 underline underline-offset-2 hover:text-foreground"
           >
-            Privacy
+            {m.privacy}
           </Link>
           <Link
             href="/terms"
             className="py-1.5 underline underline-offset-2 hover:text-foreground"
           >
-            Terms
+            {m.terms}
           </Link>
         </nav>
         {/* ml-auto pins the block to the row's right edge; max-w-md keeps it
             wrapping as a two-line block instead of one long line. */}
-        <p className="text-pretty sm:ml-auto sm:max-w-md sm:text-right">{WELLNESS_DISCLAIMER}</p>
+        <p className="text-pretty sm:ml-auto sm:max-w-md sm:text-right">{m.disclaimer}</p>
       </div>
     </footer>
   );
 }
 
 export function InlineWellnessDisclaimer({ className }: { className?: string }) {
+  const m = useMessages(commonMessages);
   return (
     <p className={cn('flex items-start gap-1 text-xs text-muted-foreground', className)}>
       <ShieldAlert className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="min-w-0">{WELLNESS_DISCLAIMER}</span>
+      <span className="min-w-0">{m.disclaimer}</span>
     </p>
   );
 }

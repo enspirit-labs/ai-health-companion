@@ -1,13 +1,19 @@
+'use client';
+
 import type { CSSProperties } from 'react';
+
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 /** "Capturing in 3 2 1" overlay shown once every validation has passed and
  * held steady — each number remounts (via `key={value}`) to replay its
  * scale-in animation. Renders nothing once the countdown isn't running. */
 export function CaptureCountdown({ value }: { value: number | null }) {
+  const t = useMessages(cameraAssessmentMessages).common;
   if (value === null) return null;
   return (
     <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-1">
-      <p className="text-sm font-medium tracking-wide text-white/80">Capturing in</p>
+      <p className="text-sm font-medium tracking-wide text-white/80">{t.capturingIn}</p>
       <span key={value} className="face-scan-countdown-tick text-7xl font-bold text-amber-100 drop-shadow-[0_0_20px_rgba(232,176,116,0.85)]">
         {value}
       </span>

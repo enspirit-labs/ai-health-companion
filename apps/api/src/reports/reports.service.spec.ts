@@ -76,6 +76,41 @@ describe('ReportsService', () => {
       ]);
     });
 
+    it('uses a fixed summary and never calls the AI when given a summaryOverride', async () => {
+      prisma.assessment.findUnique.mockResolvedValue({
+        id: 'a1',
+        type: 'VITALS',
+        score: {
+          value: 85,
+          riskLevel: 'LOW',
+          observations: [{ label: 'heartRate', value: '72 bpm (measured by camera): in the typical resting range' }],
+          recommendations: [{ title: 'Keep tracking', detail: 'Scan at the same time of day.', priority: 'LOW' }],
+        },
+      });
+      prisma.report.create.mockResolvedValue({ id: 'r1' });
+
+      await service.generateForAssessment('user-1', 'a1', 'en', { summaryOverride: 'Your Vitals Scan results are below.' });
+
+      expect(aiProvider.summarize).not.toHaveBeenCalled();
+      expect(prisma.report.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { status: 'READY', summary: 'Your Vitals Scan results are below.' } }),
+      );
+    });
+
+    it('still calls the AI for a report without a summaryOverride', async () => {
+      prisma.assessment.findUnique.mockResolvedValue({
+        id: 'a1',
+        type: 'FACE',
+        score: { value: 82, riskLevel: 'LOW', observations: [], recommendations: [] },
+      });
+      prisma.report.create.mockResolvedValue({ id: 'r1' });
+      aiProvider.summarize.mockResolvedValue({ summary: 'ok' });
+
+      await service.generateForAssessment('user-1', 'a1', 'en', {});
+
+      expect(aiProvider.summarize).toHaveBeenCalled();
+    });
+
     it('marks the report FAILED if summarization throws', async () => {
       prisma.assessment.findUnique.mockResolvedValue({
         id: 'a1',

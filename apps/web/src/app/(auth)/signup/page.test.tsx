@@ -2,7 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { useSignup } from '@/lib/auth/use-auth';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import SignupPage from './page';
+import { LanguageSwitch } from '@/components/language-switch';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/lib/auth/use-auth', () => ({ useSignup: jest.fn() }));
@@ -85,5 +87,48 @@ describe('SignupPage', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: /i accept the terms/i }));
     await userEvent.click(screen.getByRole('button', { name: /create account/i }));
     expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ consentAiProcessing: true }));
+  });
+
+  describe('language', () => {
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    it('renders in English by default', () => {
+      render(<SignupPage />);
+      expect(screen.getByText('Create your account')).toBeInTheDocument();
+    });
+
+    it('renders the whole form in Hindi when Hindi is the saved language', async () => {
+      await renderInLanguage(<SignupPage />, 'hi');
+      expect(screen.getByText('अपना अकाउंट बनाएँ')).toBeInTheDocument();
+      expect(screen.getByLabelText('पूरा नाम')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: /Anthropic \(अमेरिका\)/ })).not.toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /18 साल या उससे ज़्यादा/ })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'शर्तें' })).toHaveAttribute('href', '/terms');
+      expect(screen.getByRole('link', { name: 'प्राइवेसी पॉलिसी' })).toHaveAttribute('href', '/privacy');
+      expect(screen.getByRole('button', { name: 'अकाउंट बनाएँ' })).toBeInTheDocument();
+      expect(screen.queryByText('Create your account')).not.toBeInTheDocument();
+    });
+
+    it('shows the validation errors in Hindi', async () => {
+      await renderInLanguage(<SignupPage />, 'hi');
+      await userEvent.click(screen.getByRole('button', { name: 'अकाउंट बनाएँ' }));
+      expect(await screen.findByText('आगे बढ़ने के लिए शर्तें स्वीकार करें')).toBeInTheDocument();
+      expect(screen.getByText('अपना पूरा नाम लिखें')).toBeInTheDocument();
+      expect(mutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('switches from English to Hindi when the reader picks हिन्दी (switch shown by the auth layout)', async () => {
+      await renderInLanguage(
+        <>
+          <LanguageSwitch />
+          <SignupPage />
+        </>,
+        'en',
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'हिन्दी' }));
+      expect(screen.getByRole('button', { name: 'अकाउंट बनाएँ' })).toBeInTheDocument();
+    });
   });
 });

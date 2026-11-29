@@ -6,14 +6,12 @@ import { UserRound } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { HeartbeatIcon } from '@/components/heartbeat-icon';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { chatMessages } from '@/lib/i18n/messages/chat';
 import { cn } from '@/lib/utils';
 
 export type ChatRole = 'user' | 'assistant';
 
-const SPEAKER_LABEL: Record<ChatRole, string> = {
-  user: 'You said',
-  assistant: 'AI Health Coach said',
-};
 
 /**
  * "Ada Lovelace" -> "AL", "Ada" -> "A", anything without a usable word -> null
@@ -84,13 +82,14 @@ export function ChatBubble({
   initials?: string | null;
   className?: string;
 }) {
+  const m = useMessages(chatMessages);
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       className={cn('flex w-full items-end gap-2', role === 'user' && 'justify-end')}
     >
-      <span className="sr-only">{SPEAKER_LABEL[role]}</span>
+      <span className="sr-only">{role === 'user' ? m.youSaid : m.coachSaid}</span>
       <ChatAvatar role={role} initials={initials} className={role === 'user' ? 'order-last' : 'order-first'} />
       <div
         className={cn(

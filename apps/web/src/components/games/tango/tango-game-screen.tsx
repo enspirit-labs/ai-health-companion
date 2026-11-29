@@ -14,6 +14,8 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { useLogPulseGameCompleted } from '@/lib/dashboard/use-dashboard';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 import { GameCompletion } from '../game-completion';
 import { GameShell, useGameTimer } from '../game-shell';
 import { GameFeedback } from '../game-feedback';
@@ -29,14 +31,6 @@ const MISTAKE_FEEDBACK_DELAY_MS = 1500;
 // How long the finished board shimmers before the completion card replaces it.
 const SOLVE_SHIMMER_MS = 900;
 
-const RULES = [
-  'Fill every cell with either a sun or a moon.',
-  'No more than 2 suns or moons may sit next to each other, across or down.',
-  'Each row and column must end up with the same number of suns and moons.',
-  'Cells joined by = must match. Cells joined by × must be opposite.',
-  'Every puzzle has exactly one solution — you never have to guess.',
-];
-
 export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficulty: 'EASY' | 'STANDARD' }) {
   const givenMask = useMemo(
     () => game.grid.map((row) => row.map((cell) => cell !== 'EMPTY')),
@@ -47,6 +41,7 @@ export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficu
   const [history, setHistory] = useState<TangoGrid[]>([]);
   const [hint, setHint] = useState<TangoHint | null>(null);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const m = useMessages(gamesMessages).tango;
 
   const violations = useMemo(
     () => validateTangoGrid(cells, game.constraints, game.size),
@@ -153,7 +148,7 @@ export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficu
         difficulty={difficulty}
         elapsedMs={elapsedMs}
         timerRunning={false}
-        rules={RULES}
+        rules={m.rules}
       >
         <TangoBoard
           cells={cells}
@@ -167,7 +162,7 @@ export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficu
         />
         {showCompletion ? (
           <GameCompletion
-            title="Grid complete — nicely reasoned."
+            title={m.completeTitle}
             gameLabel="Tango"
             elapsedMs={elapsedMs}
             hintsUsed={hintsUsed}
@@ -184,29 +179,29 @@ export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficu
       difficulty={difficulty}
       elapsedMs={elapsedMs}
       timerRunning
-      rules={RULES}
+      rules={m.rules}
       actions={
         <>
           <Button variant="outline" size="sm" onClick={undo} disabled={history.length === 0}>
             <Undo2 className="size-3.5" aria-hidden="true" />
-            Undo
+            {m.undo}
           </Button>
           <Button variant="outline" size="sm" onClick={requestHint}>
             <Lightbulb className="size-3.5" aria-hidden="true" />
-            Hint
+            {m.hint}
           </Button>
           <Button variant="ghost" size="sm" onClick={reset}>
             <RotateCcw className="size-3.5" aria-hidden="true" />
-            Reset
+            {m.reset}
           </Button>
         </>
       }
       feedback={
         <div className="flex flex-col gap-3">
           {hint ? (
-            <HintPanel reason={hint.reason} onApply={applyHint} onDismiss={() => setHint(null)} />
+            <HintPanel reason={m.hintReason(hint, cells)} onApply={applyHint} onDismiss={() => setHint(null)} />
           ) : null}
-          {displayedViolation ? <GameFeedback tone="error" message={displayedViolation.message} /> : null}
+          {displayedViolation ? <GameFeedback tone="error" message={m.violation(displayedViolation, cells)} /> : null}
         </div>
       }
     >
@@ -222,7 +217,7 @@ export function TangoGameScreen({ game, difficulty }: { game: TangoGame; difficu
         onToggle={toggleCell}
       />
       <p className="text-center text-xs text-muted-foreground">
-        Tap a cell to cycle sun → moon → empty.
+        {m.tapToCycle}
       </p>
     </GameShell>
   );

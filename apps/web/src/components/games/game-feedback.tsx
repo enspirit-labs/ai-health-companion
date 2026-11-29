@@ -3,6 +3,8 @@
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 
 const TONES = {
   error: {
@@ -11,19 +13,20 @@ const TONES = {
     // colour-vision difference or a greyscale screenshot.
     className: 'border-status-critical/60 bg-status-critical/5 text-foreground',
     iconClassName: 'text-status-critical',
-    prefix: 'Oops!',
+    // An "Oops!" lead-in before the message (see gamesMessages.feedback.oops).
+    prefix: true,
   },
   warning: {
     icon: Info,
     className: 'border-status-warning/60 bg-status-warning/5 text-foreground',
     iconClassName: 'text-status-warning',
-    prefix: null,
+    prefix: false,
   },
   success: {
     icon: CheckCircle2,
     className: 'border-status-good/60 bg-status-good/5 text-foreground',
     iconClassName: 'text-status-good',
-    prefix: null,
+    prefix: false,
   },
 } as const;
 
@@ -40,6 +43,7 @@ export function GameFeedback({
   message: string;
 }) {
   const { icon: Icon, className, iconClassName, prefix } = TONES[tone];
+  const m = useMessages(gamesMessages).feedback;
 
   return (
     <div
@@ -51,7 +55,7 @@ export function GameFeedback({
     >
       <Icon className={cn('mt-0.5 size-4 shrink-0', iconClassName)} aria-hidden="true" />
       <p>
-        {prefix ? <span className="font-semibold">{prefix} </span> : null}
+        {prefix ? <span className="font-semibold">{m.oops} </span> : null}
         {message}
       </p>
     </div>

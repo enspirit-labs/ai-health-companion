@@ -1,6 +1,12 @@
 import { dashboardDimensionHref, isDimensionTileVisible } from './dimension-links';
 
-const FLAGS_OFF = { dailyPulse: true, slackReminders: false, assessmentVoice: false, assessmentTongue: false };
+const FLAGS_OFF = {
+  dailyPulse: true,
+  slackReminders: false,
+  assessmentVoice: false,
+  assessmentTongue: false,
+  assessmentVitals: false,
+};
 
 describe('dashboardDimensionHref', () => {
   it('sends a scored tile to history', () => {
@@ -75,5 +81,12 @@ describe('isDimensionTileVisible', () => {
   it('hides an empty Walking tile, since Walking is not on the Assessments page, but shows a scored one', () => {
     expect(isDimensionTileVisible('walking', null, FLAGS_OFF)).toBe(false);
     expect(isDimensionTileVisible('walking', 74, FLAGS_OFF)).toBe(true);
+  });
+
+  it('shows an empty Vitals tile only once the Vitals flag is on', () => {
+    expect(isDimensionTileVisible('vitals', null, FLAGS_OFF)).toBe(false);
+    expect(isDimensionTileVisible('vitals', null, { ...FLAGS_OFF, assessmentVitals: true })).toBe(true);
+    expect(dashboardDimensionHref('vitals', null, FLAGS_OFF)).toBe('/assessments');
+    expect(dashboardDimensionHref('vitals', null, { ...FLAGS_OFF, assessmentVitals: true })).toBe('/assessments/vitals');
   });
 });

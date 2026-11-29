@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PinpointGame } from '@aidoctor/shared';
 
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
+
 import { PinpointGameScreen } from './pinpoint-game-screen';
 
 const mockMutate = jest.fn();
@@ -165,5 +167,58 @@ describe('PinpointGameScreen', () => {
 
       expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ hintsUsed: 1 }));
     });
+  });
+});
+
+describe('PinpointGameScreen in Hindi', () => {
+  afterEach(() => {
+    clearSavedLanguage();
+  });
+
+  const HINDI_GAME: PinpointGame = {
+    type: 'PINPOINT',
+    theme: 'चाय के प्रकार',
+    clues: ['मसाला', 'अदरक', 'इलायची', 'ग्रीन', 'कटिंग'],
+    acceptedAnswers: ['Types of tea', 'chai ke prakar'],
+  };
+
+  it.each(['चाय के प्रकार', 'Types of tea', 'chai ke prakar'])(
+    'accepts %j for a Hindi game: the theme or any accepted alternative',
+    async (answer) => {
+      const user = userEvent.setup();
+      await renderInLanguage(<PinpointGameScreen game={HINDI_GAME} difficulty="STANDARD" />, 'hi');
+
+      await user.type(screen.getByRole('textbox', { name: 'कैटेगरी का अंदाज़ा लगाएँ' }), answer);
+      await user.click(screen.getByRole('button', { name: 'अंदाज़ा लगाएँ' }));
+
+      expect(await screen.findByText('आपने सही पहचाना!')).toBeInTheDocument();
+    },
+  );
+
+  it('shows the rules and guess controls in Hindi, keeping the clues as sent', async () => {
+    await renderInLanguage(<PinpointGameScreen game={GAME} difficulty="STANDARD" />, 'hi');
+
+    expect(screen.getByRole('heading', { name: 'Pinpoint' })).toBeInTheDocument();
+    expect(screen.getByText('सारे इशारे एक ही कैटेगरी से जुड़े हैं।')).toBeInTheDocument();
+    expect(screen.getByText('Rooibos')).toBeInTheDocument();
+    expect(screen.getByText('इशारा 5')).toBeInTheDocument();
+    expect(screen.getByText('5 में से 1 इशारे खुले')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'कैटेगरी का अंदाज़ा लगाएँ' })).toBeInTheDocument();
+  });
+
+  it('responds to a wrong guess and a hint in Hindi', async () => {
+    const user = userEvent.setup();
+    await renderInLanguage(<PinpointGameScreen game={GAME} difficulty="STANDARD" />, 'hi');
+
+    await user.type(screen.getByRole('textbox', { name: 'कैटेगरी का अंदाज़ा लगाएँ' }), 'kinds of coffee');
+    await user.click(screen.getByRole('button', { name: 'अंदाज़ा लगाएँ' }));
+
+    expect(screen.getByText(/"kinds of coffee" (करीब था|सही नहीं था)/)).toBeInTheDocument();
+    expect(screen.getByText('5 में से 2 इशारे खुले')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'हिंट' }));
+
+    expect(screen.getByText(/जवाब 3 शब्दों का है/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ठीक है' })).toBeInTheDocument();
   });
 });

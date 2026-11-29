@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { QuestionFlow } from '@/components/questionnaire/question-flow';
 import { cn } from '@/lib/utils';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 interface Props {
   isSubmitting: boolean;
@@ -13,21 +15,17 @@ interface Props {
 
 // Question keys are unchanged from the original questionnaire so stored
 // answers stay comparable; only the wording moved to screen-habit language.
+// The wording itself lives in the message file, under screenComfort.questions[key].
 const QUESTIONS = [
-  { key: 'grittiness', prompt: 'Do your eyes feel scratchy after a long stretch of screen time?' },
-  { key: 'burning', prompt: 'Do your eyes sting after reading or screen work?' },
-  { key: 'lightSensitivity', prompt: 'Do bright screens or lights feel uncomfortable?' },
-  { key: 'screenDiscomfort', prompt: 'Do your eyes feel tired after screen use?' },
-  { key: 'blurryByEvening', prompt: 'Does focusing on your screen feel harder by the end of the day?' },
+  { key: 'grittiness' },
+  { key: 'burning' },
+  { key: 'lightSensitivity' },
+  { key: 'screenDiscomfort' },
+  { key: 'blurryByEvening' },
 ];
 
-const FREQUENCY_OPTIONS = [
-  { label: 'Never', value: 0 },
-  { label: 'Rarely', value: 1 },
-  { label: 'Sometimes', value: 2 },
-  { label: 'Often', value: 3 },
-  { label: 'Always', value: 4 },
-];
+// Labels live in the message file, under screenComfort.frequency[value].
+const FREQUENCY_OPTIONS = [{ value: 0 }, { value: 1 }, { value: 2 }, { value: 3 }, { value: 4 }];
 
 function severityForScore(score: number): string {
   if (score <= 4) return 'Comfortable';
@@ -39,6 +37,7 @@ function severityForScore(score: number): string {
 export function ScreenComfortQuestionnaire({ isSubmitting, onComplete }: Props) {
   const [stepIndex, setStepIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, number>>({});
+  const t = useMessages(cameraAssessmentMessages).screenComfort;
 
   const question = QUESTIONS[stepIndex];
   const selected = question ? answers[question.key] : undefined;
@@ -59,8 +58,8 @@ export function ScreenComfortQuestionnaire({ isSubmitting, onComplete }: Props) 
   return (
     <QuestionFlow
       questionKey={question.key}
-      prompt={question.prompt}
-      eyebrow="Screen-comfort habits"
+      prompt={t.questions[question.key]}
+      eyebrow={t.eyebrow}
       stepNumber={stepIndex + 1}
       totalSteps={QUESTIONS.length}
       onBack={stepIndex > 0 ? () => setStepIndex(stepIndex - 1) : undefined}
@@ -78,7 +77,7 @@ export function ScreenComfortQuestionnaire({ isSubmitting, onComplete }: Props) 
             const isActive = selected === option.value;
             return (
               <button
-                key={option.label}
+                key={option.value}
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setAnswers((prev) => ({ ...prev, [question.key]: option.value }))}
@@ -87,7 +86,7 @@ export function ScreenComfortQuestionnaire({ isSubmitting, onComplete }: Props) 
                   isActive ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent',
                 )}
               >
-                {option.label}
+                {t.frequency[option.value]}
               </button>
             );
           })}
@@ -98,7 +97,7 @@ export function ScreenComfortQuestionnaire({ isSubmitting, onComplete }: Props) 
           className="w-fit"
           disabled={selected === undefined || isSubmitting}
         >
-          {stepIndex < QUESTIONS.length - 1 ? 'Continue' : 'Done'}
+          {stepIndex < QUESTIONS.length - 1 ? t.continue : t.done}
         </Button>
       </form>
     </QuestionFlow>

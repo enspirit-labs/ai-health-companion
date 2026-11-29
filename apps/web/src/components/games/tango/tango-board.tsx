@@ -2,11 +2,11 @@
 
 import { Moon, Sun } from 'lucide-react';
 import type { TangoConstraint } from '@aidoctor/shared';
-import type { Coord, TangoCell, TangoGrid } from '@aidoctor/shared';
+import type { Coord, TangoGrid } from '@aidoctor/shared';
 
 import { cn } from '@/lib/utils';
-
-const CELL_LABEL: Record<TangoCell, string> = { EMPTY: 'empty', SUN: 'sun', MOON: 'moon' };
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 
 function key(r: number, c: number) {
   return `${r},${c}`;
@@ -47,6 +47,7 @@ export function TangoBoard({
   onToggle,
   shimmer = false,
 }: TangoBoardProps) {
+  const m = useMessages(gamesMessages).tango;
   const becauseKeys = new Set(hintBecause.map(([r, c]) => key(r, c)));
   const targetKey = hintTarget ? key(hintTarget[0], hintTarget[1]) : null;
 
@@ -81,7 +82,7 @@ export function TangoBoard({
                 key={cellKey}
                 type="button"
                 disabled={isGiven || solved}
-                aria-label={`Row ${r + 1}, column ${c + 1}: ${CELL_LABEL[cell]}${isGiven ? ', locked' : ''}`}
+                aria-label={m.cellLabel(r + 1, c + 1, m.cellNames[cell], isGiven)}
                 aria-invalid={isViolating || undefined}
                 onClick={() => onToggle(r, c)}
                 className={cn(
@@ -157,11 +158,16 @@ export function TangoBoard({
       {/* Constraint clues are decorative above, so state them once for screen readers. */}
       <p className="sr-only">
         {constraints.length === 0
-          ? 'This puzzle has no equals or cross clues.'
+          ? m.noClues
           : constraints
-              .map(
-                (constraint) =>
-                  `Row ${constraint.a[0] + 1} column ${constraint.a[1] + 1} and row ${constraint.b[0] + 1} column ${constraint.b[1] + 1} must ${constraint.type === 'EQUAL' ? 'match' : 'differ'}.`,
+              .map((constraint) =>
+                m.clue(
+                  constraint.a[0] + 1,
+                  constraint.a[1] + 1,
+                  constraint.b[0] + 1,
+                  constraint.b[1] + 1,
+                  constraint.type === 'EQUAL',
+                ),
               )
               .join(' ')}
       </p>

@@ -10,6 +10,8 @@ import { PinpointGameScreen } from '@/components/games/pinpoint/pinpoint-game-sc
 import { TangoGameScreen } from '@/components/games/tango/tango-game-screen';
 import { gameTypeFromSlug } from '@/lib/games/game-slug';
 import { useRecommendedAssessment } from '@/lib/dashboard/use-dashboard';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 
 /**
  * Dedicated, distraction-free screen for today's pulse game — deliberately its
@@ -23,15 +25,16 @@ export default function GamePage({ params }: { params: Promise<{ type: string }>
   const { type: slug } = use(params);
   const requestedType = gameTypeFromSlug(slug);
   const recommended = useRecommendedAssessment();
+  const m = useMessages(gamesMessages).page;
 
   if (!requestedType) {
-    return <GameUnavailable message="That game doesn't exist." />;
+    return <GameUnavailable message={m.notFound} />;
   }
 
   if (recommended.isLoading) {
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center">
-        <LoadingState label="Loading today's puzzle…" variant="page" />
+        <LoadingState label={m.loading} variant="page" />
       </main>
     );
   }
@@ -40,7 +43,7 @@ export default function GamePage({ params }: { params: Promise<{ type: string }>
     return (
       <main id="main-content" className="flex flex-1 items-center justify-center px-4">
         <ErrorState
-          description="Could not load today's puzzle."
+          description={m.loadError}
           onRetry={() => recommended.refetch()}
         />
       </main>
@@ -52,7 +55,7 @@ export default function GamePage({ params }: { params: Promise<{ type: string }>
   // No game today: either the check-in isn't done yet, or the feature is off.
   if (!data || data.kind !== 'GAME') {
     return (
-      <GameUnavailable message="Today's game unlocks once you've completed your Daily Pulse check-in." />
+      <GameUnavailable message={m.locked} />
     );
   }
 
@@ -61,7 +64,10 @@ export default function GamePage({ params }: { params: Promise<{ type: string }>
   if (data.game.type !== requestedType) {
     return (
       <GameUnavailable
-        message={`Today's puzzle is ${data.game.type === 'TANGO' ? 'Tango' : 'Pinpoint'}, not ${requestedType === 'TANGO' ? 'Tango' : 'Pinpoint'}.`}
+        message={m.wrongGame(
+          data.game.type === 'TANGO' ? 'Tango' : 'Pinpoint',
+          requestedType === 'TANGO' ? 'Tango' : 'Pinpoint',
+        )}
       />
     );
   }
@@ -74,17 +80,18 @@ export default function GamePage({ params }: { params: Promise<{ type: string }>
 }
 
 function GameUnavailable({ message }: { message: string }) {
+  const m = useMessages(gamesMessages).page;
   return (
     <main
       id="main-content"
       className="flex flex-1 flex-col items-center justify-center gap-4 px-4 text-center"
     >
       <p role="status" className="text-lg font-medium">
-        No puzzle here yet
+        {m.noPuzzle}
       </p>
       <p className="max-w-sm text-sm text-muted-foreground">{message}</p>
       <Button asChild variant="outline">
-        <Link href="/dashboard">Back to dashboard</Link>
+        <Link href="/dashboard">{m.backToDashboard}</Link>
       </Button>
     </main>
   );

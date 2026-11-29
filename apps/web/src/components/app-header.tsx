@@ -15,6 +15,9 @@ import {
 import { cn } from '@/lib/utils';
 import { isNavLinkActive, NAV_LINKS } from '@/lib/nav-links';
 import { useCurrentUser, useLogout, useTimezoneSync } from '@/lib/auth/use-auth';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { commonMessages } from '@/lib/i18n/messages/common';
+import { LanguageSwitch } from '@/components/language-switch';
 
 /**
  * Shared across every authenticated page (see app/(app)/layout.tsx) instead
@@ -30,6 +33,7 @@ import { useCurrentUser, useLogout, useTimezoneSync } from '@/lib/auth/use-auth'
 export function AppHeader() {
   const pathname = usePathname();
   const { data: user } = useCurrentUser();
+  const m = useMessages(commonMessages);
   const logout = useLogout();
   useTimezoneSync();
   const headerRef = useRef<HTMLElement>(null);
@@ -52,10 +56,10 @@ export function AppHeader() {
 
   return (
     <header ref={headerRef} className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur-sm">
-      <div className="flex w-full min-w-0 items-center gap-3 px-4 py-3 md:gap-6 md:px-6">
+      <div className="flex w-full min-w-0 items-center gap-3 px-4 py-3 md:gap-4 md:px-6 xl:gap-6">
         <Link
           href="/dashboard"
-          aria-label="AI Health Companion, go to dashboard"
+          aria-label={m.goToDashboard}
           className="flex min-w-0 items-center gap-2 text-base font-medium md:text-lg"
         >
           <HeartPulse className="size-5 shrink-0 text-primary" aria-hidden="true" />
@@ -73,23 +77,26 @@ export function AppHeader() {
                 href={link.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  'rounded-md px-2 py-2 text-sm font-medium transition-colors lg:px-3',
                   isActive ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
-                {link.label}
+                {m.nav[link.href]?.label ?? link.label}
               </Link>
             );
           })}
         </nav>
 
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          {/* Icon-only below md — the label is what made this button
-              unshrinkable (`whitespace-nowrap` is baked into buttonVariants). */}
-          <Button asChild variant="outline" size="sm" className="max-md:size-9 max-md:coarse:size-11 max-md:px-0">
-            <Link href="/chat" aria-label="Chat with a Coach">
+        <div className="ml-auto flex min-w-0 items-center gap-2 md:shrink-0">
+          {/* Icon-only below xl — the label is what made this button
+              unshrinkable (`whitespace-nowrap` is baked into buttonVariants), and
+              with the 16px nav text the header no longer fits it
+              beside the nav links below 1280px. */}
+          <LanguageSwitch compact />
+          <Button asChild variant="outline" size="sm" className="max-xl:size-9 max-xl:coarse:size-11 max-xl:px-0">
+            <Link href="/chat" aria-label={m.chatWithCoach}>
               <MessageCircle className="size-4" />
-              <span className="hidden md:inline">Chat with a Coach</span>
+              <span className="hidden xl:inline">{m.chatWithCoach}</span>
             </Link>
           </Button>
 
@@ -100,7 +107,7 @@ export function AppHeader() {
               modal mode sidesteps the bug entirely. */}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Account">
+              <Button variant="outline" size="icon" aria-label={m.account}>
                 <UserRound className="size-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -109,26 +116,26 @@ export function AppHeader() {
                 <DropdownMenuItem asChild>
                   <Link href="/admin">
                     <ShieldCheck className="size-4" />
-                    Admin
+                    {m.menu.admin}
                   </Link>
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem asChild>
                 <Link href="/settings/goals">
                   <Target className="size-4" />
-                  My goals
+                  {m.menu.goals}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/settings/privacy">
                   <LockKeyhole className="size-4" />
-                  Privacy settings
+                  {m.menu.privacySettings}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
                 <Link href="/settings/data">
                   <Database className="size-4" />
-                  Your data
+                  {m.menu.data}
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem
@@ -136,7 +143,7 @@ export function AppHeader() {
                 onClick={() => logout.mutate()}
               >
                 <LogOut className="size-4" />
-                Sign out
+                {m.menu.signOut}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

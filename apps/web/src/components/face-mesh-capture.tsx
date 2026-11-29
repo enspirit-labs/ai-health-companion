@@ -48,6 +48,8 @@ import { classifyRegionOcclusionAdaptive, type AdaptiveOcclusionResult, type Nor
 import { RegionMotionTracker } from '@/lib/cv/region-motion';
 import { cameraErrorMessage, requestCameraStream, type MediaAccessError } from '@/lib/media/user-media';
 import { INITIAL_VOICE_GUIDANCE_STATE, speak, speakGuidance, stopSpeaking, type VoiceGuidanceState } from '@/lib/media/voice-guidance';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { cameraAssessmentMessages } from '@/lib/i18n/messages/camera-assessments';
 
 export type FaceAssessmentKind = 'face' | 'eye' | 'tongue' | 'skin';
 /** For assessmentKind 'eye' — which head pose this specific shot requires.
@@ -79,10 +81,9 @@ const DEFAULT_HOLD_MS = 500;
 // and far cheaper than every face-inference tick (same rationale as
 // squats-test.tsx's own LIGHTING_INTERVAL_MS, and posture-capture.tsx's).
 const LIGHTING_INTERVAL_MS = 500;
-// Spoken (and shown) once every required region has held confirmed long
-// enough that auto-capture is about to fire — matches the on-screen copy
-// below so what's said and what's shown never disagree.
-const READY_MESSAGE = 'Great — hold steady, you can capture now';
+// The spoken (and shown) ready message, the reject messages and the lighting
+// messages live in the message file: common.readyToCapture, faceMesh.reject
+// and faceMesh.lighting (lib/i18n/messages/camera-assessments.ts).
 const JUST_CAPTURED_DURATION_MS = 2500;
 // Face and Eye Assessment both show a visible 3-2-1 countdown once every
 // check passes, rather than capturing the instant the gate's own hold timer
@@ -112,37 +113,12 @@ type FaceRejectReason =
   | 'awaitingBlink'
   | null;
 
-const REJECT_MESSAGES: Record<Exclude<FaceRejectReason, null>, string> = {
-  frontal: 'Please face the camera directly.',
-  faceTooSmall: 'Move closer so your face fills more of the circle.',
-  faceTooBig: 'Move back a little.',
-  clipped: 'Center your face in the frame.',
-  eyeSymmetry: 'Please face the camera directly.',
-  mouthNotOpen: 'Please open your mouth wider and extend your tongue.',
-  occluded: 'Make sure nothing is blocking your mouth.',
-  faceSize: 'Move closer or further so your face fills the circle.',
-  faceBlocked: 'Your face is blocked. Please make sure your face is fully visible.',
-  eyesOutOfFrame: 'Keep both eyes fully inside the frame.',
-  headTilted: 'Please level your head — try not to tilt it to either side.',
-  blurry: 'Hold still — the image looks blurry.',
-  turnLeftMore: 'Please turn your head further to the left.',
-  turnRightMore: 'Please turn your head further to the right.',
-  multipleFaces: 'More than one person is in frame. Please make sure you are the only person visible.',
-  notLive: 'We can’t confirm a live person. Please use your own live camera — photos, screens and paused videos aren’t accepted.',
-  // Deliberately doesn't say "look at the camera" — for assessmentKind 'eye',
-  // this fires during the left/right steps too, where looking away from the
-  // camera is the whole point of the step. "Blink naturally" alone is correct
-  // for every direction, and for Face too (which already gates
-  // "facing the camera" separately via 'frontal').
-  awaitingBlink: 'Please blink naturally so we can confirm you’re live.',
-};
-
-const LIGHTING_MESSAGES: Record<Exclude<LightingCheckReason, null>, string> = {
-  too_dark: "It's too dark. Please move to a brighter area.",
-  too_bright: 'Lighting is too bright/washed out. Please reduce direct light or move away from strong backlight.',
-  uneven: 'Lighting is uneven on your face. Please face a light source directly or reduce shadows from one side.',
-  backlit: "You're backlit — try facing a window or light source instead of having it behind you.",
-};
+// Copy for each reason is in faceMesh.reject. awaitingBlink deliberately
+// doesn't say "look at the camera" — for assessmentKind 'eye', it fires during
+// the left/right steps too, where looking away from the camera is the whole
+// point of the step. "Blink naturally" alone is correct for every direction,
+// and for Face too (which already gates "facing the camera" separately via
+// 'frontal').
 
 // classifyRegionOcclusionAdaptive()'s minStdDev per region — kept as
 // separate tunable constants rather than one shared value, since each
@@ -428,6 +404,12 @@ export function FaceMeshCapture({
   // memo), held here (not inside the loop effect) so its blink history
   // survives the effect re-running.
   const livenessRef = useRef(new LivenessTracker());
+  const messages = useMessages(cameraAssessmentMessages);
+  const t = messages.common;
+  const m = messages.faceMesh;
+  // The inference loop and capture callback read the current language's
+  // strings through this ref, so switching language never restarts the loop.
+  const messagesRef = useRef(messages);
 
   // 'faceSize'/'lightingOk'/'singleFace' always gate capture, plus whichever
   // kind-specific synthetic checks this screen needs, on top of the caller's
@@ -504,9 +486,13 @@ export function FaceMeshCapture({
   }, [trackedRegions.join(','), holdMs]);
 
   useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
     let cancelled = false;
 
-    speakGuidance(voiceStateRef, 'Please allow camera access.', performance.now());
+    speakGuidance(voiceStateRef, messagesRef.current.common.allowCamera, performance.now());
     requestCameraStream()
       .then((stream) => {
         if (cancelled) {
@@ -535,7 +521,7 @@ export function FaceMeshCapture({
 
   useEffect(() => {
     if (cameraReady && faceReady && !capturedBlob) {
-      speakGuidance(voiceStateRef, promptText ?? 'Position your face inside the circle', performance.now());
+      speakGuidance(voiceStateRef, promptText ?? messagesRef.current.faceMesh.positionFace, performance.now());
     }
   }, [cameraReady, faceReady, capturedBlob, promptText]);
 
@@ -596,7 +582,7 @@ export function FaceMeshCapture({
         setPreviewUrl(URL.createObjectURL(blob));
         streamRef.current?.getTracks().forEach((t) => t.stop());
 
-        speak('Image captured successfully. Analyzing…');
+        speak(messagesRef.current.faceMesh.captured);
         setJustCaptured(true);
         if (justCapturedTimeoutRef.current) clearTimeout(justCapturedTimeoutRef.current);
         justCapturedTimeoutRef.current = setTimeout(() => setJustCaptured(false), JUST_CAPTURED_DURATION_MS);
@@ -1094,16 +1080,17 @@ export function FaceMeshCapture({
             lightingRef.current.reason === 'backlit' && !gate.confirmed.lightingBacklit ? null : lightingRef.current.reason;
           // …except 'multipleFaces', which outranks even lighting: no other
           // message is actionable while a second person is in frame.
+          const { common: commonText, faceMesh: faceMeshText } = messagesRef.current;
           const message =
             reason === 'multipleFaces'
-              ? REJECT_MESSAGES.multipleFaces
+              ? faceMeshText.reject.multipleFaces
               : !lightingRef.current.ok && lightingReason
-                ? LIGHTING_MESSAGES[lightingReason]
+                ? faceMeshText.lighting[lightingReason]
                 : reason
-                  ? REJECT_MESSAGES[reason]
+                  ? faceMeshText.reject[reason]
                   : null;
           setRejectMessage(gate.isReadyToCapture ? null : message);
-          const spokenMessage = gate.isReadyToCapture ? READY_MESSAGE : message;
+          const spokenMessage = gate.isReadyToCapture ? commonText.readyToCapture : message;
           if (spokenMessage) speakGuidance(voiceStateRef, spokenMessage, now);
           // Fires exactly once, on the tick auto-capture is ABOUT to trigger
           // (before autoCaptureFiredRef flips) — so if a bad frame ever gets
@@ -1209,52 +1196,52 @@ export function FaceMeshCapture({
       ? [
           {
             key: 'faceDetected',
-            label: 'Face',
+            label: m.chips.face,
             icon: ScanFace,
             state: deriveChipState(systemReady, hasFace, hasFace && Boolean(confirmed.singleFace) && Boolean(confirmed.notClipped)),
           },
-          { key: 'eyesOpen', label: 'Eyes', icon: Eye, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.eyes) && Boolean(confirmed.eyesOpen)) },
+          { key: 'eyesOpen', label: m.chips.eyes, icon: Eye, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.eyes) && Boolean(confirmed.eyesOpen)) },
           {
             key: 'pose',
-            label: 'Pose',
+            label: m.chips.pose,
             icon: Compass,
             state: deriveChipState(systemReady, hasFace, Boolean(confirmed.headTiltOk) && Boolean(confirmed.directionOk ?? confirmed.eyeSizeSymmetryOk)),
           },
-          { key: 'properDistance', label: 'Distance', icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
-          { key: 'goodLighting', label: 'Light', icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
+          { key: 'properDistance', label: m.chips.distance, icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
+          { key: 'goodLighting', label: m.chips.light, icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
         ]
       : assessmentKind === 'tongue'
         ? [
             {
               key: 'faceDetected',
-              label: 'Face',
+              label: m.chips.face,
               icon: ScanFace,
               state: deriveChipState(systemReady, hasFace, hasFace && Boolean(confirmed.singleFace)),
             },
             {
               key: 'mouthOpen',
-              label: 'Mouth',
+              label: m.chips.mouth,
               icon: Smile,
               state: deriveChipState(systemReady, hasFace, Boolean(confirmed.mouth) && Boolean(confirmed.mouthOpenOk)),
             },
-            { key: 'jaw', label: 'Jaw', icon: ScanLine, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.jaw)) },
-            { key: 'properDistance', label: 'Distance', icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
-            { key: 'goodLighting', label: 'Light', icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
+            { key: 'jaw', label: m.chips.jaw, icon: ScanLine, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.jaw)) },
+            { key: 'properDistance', label: m.chips.distance, icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
+            { key: 'goodLighting', label: m.chips.light, icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
           ]
         : assessmentKind === 'skin'
           ? [
               {
                 key: 'faceDetected',
-                label: 'Face',
+                label: m.chips.face,
                 icon: ScanFace,
                 state: deriveChipState(systemReady, hasFace, hasFace && Boolean(confirmed.singleFace) && Boolean(confirmed.notClipped)),
               },
-              { key: 'properDistance', label: 'Distance', icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
-              { key: 'goodLighting', label: 'Light', icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
-              { key: 'focus', label: 'Focus', icon: Focus, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.notBlurry)) },
+              { key: 'properDistance', label: m.chips.distance, icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
+              { key: 'goodLighting', label: m.chips.light, icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
+              { key: 'focus', label: m.chips.focus, icon: Focus, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.notBlurry)) },
               {
                 key: 'live',
-                label: 'Live',
+                label: m.chips.live,
                 icon: Fingerprint,
                 state: deriveChipState(systemReady, hasFace, Boolean(confirmed.livenessOk) && Boolean(confirmed.eyesOpen)),
               },
@@ -1263,19 +1250,19 @@ export function FaceMeshCapture({
               // Face — unchanged from the original panel.
               {
                 key: 'faceDetected',
-                label: 'Face',
+                label: m.chips.face,
                 icon: ScanFace,
                 state: deriveChipState(systemReady, hasFace, hasFace && Boolean(confirmed.singleFace) && Boolean(confirmed.notClipped)),
               },
-              { key: 'eyesOpen', label: 'Eyes', icon: Eye, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.eyes) && Boolean(confirmed.eyesOpen)) },
-              { key: 'lookingForward', label: 'Pose', icon: Compass, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.frontal)) },
-              { key: 'properDistance', label: 'Distance', icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
-              { key: 'goodLighting', label: 'Light', icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
+              { key: 'eyesOpen', label: m.chips.eyes, icon: Eye, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.eyes) && Boolean(confirmed.eyesOpen)) },
+              { key: 'lookingForward', label: m.chips.pose, icon: Compass, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.frontal)) },
+              { key: 'properDistance', label: m.chips.distance, icon: Ruler, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.faceSize)) },
+              { key: 'goodLighting', label: m.chips.light, icon: Sun, state: deriveChipState(systemReady, hasFace, Boolean(confirmed.lightingOk)) },
             ];
   const passedCount = statusItems.filter((item) => item.state === 'passed').length;
   const statusComplete = isReadyToCapture || captureCountdown !== null || justCaptured;
-  const statusHeadline = statusComplete ? 'Verification successful' : !systemReady ? 'Initializing…' : 'Analyzing your face';
-  const statusSubtext = statusComplete ? "You're all set" : "This won't take long";
+  const statusHeadline = statusComplete ? m.verified : !systemReady ? t.initializing : m.analyzingFace;
+  const statusSubtext = statusComplete ? m.allSet : m.wontTakeLong;
 
   if (cameraError) {
     return <MediaErrorState error={cameraError} />;
@@ -1288,17 +1275,17 @@ export function FaceMeshCapture({
         status={
           justCaptured ? (
             <p className="flex items-center gap-1.5 text-sm text-status-good">
-              <CheckCircle2 className="size-4" /> Image captured successfully. Analyzing…
+              <CheckCircle2 className="size-4" /> {m.captured}
             </p>
           ) : null
         }
         controls={
           <div className="flex gap-2">
             <Button variant="outline" disabled={isSubmitting} onClick={handleRetake}>
-              <RotateCcw className="size-4" /> Retake
+              <RotateCcw className="size-4" /> {t.retake}
             </Button>
             <Button disabled={isSubmitting} onClick={() => onCapture(capturedBlob)}>
-              {isSubmitting ? 'Uploading…' : 'Use this photo'}
+              {isSubmitting ? t.uploading : t.usePhoto}
             </Button>
           </div>
         }
@@ -1307,7 +1294,7 @@ export function FaceMeshCapture({
             shot was framed with — the underlying captured blob keeps its
             true (non-mirrored) orientation. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={previewUrl} alt="Captured photo" className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
+        <img src={previewUrl} alt={t.capturedPhoto} className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')} />
         {justCaptured ? <CaptureSuccessBurst /> : null}
       </CameraStage>
     );
@@ -1321,18 +1308,22 @@ export function FaceMeshCapture({
           <AiStatusPanel items={statusItems} headline={statusHeadline} subtext={statusSubtext} complete={statusComplete} />
           {/* Live region for screen readers — the panel above is purely visual. */}
           <p className="sr-only" role="status">
-            {statusComplete ? 'Verification successful.' : (rejectMessage ?? `${passedCount} of ${statusItems.length} checks passed.`)}
+            {statusComplete ? m.verifiedSr : (rejectMessage ?? m.checksPassed(passedCount, statusItems.length))}
           </p>
         </div>
       }
       controls={
         <Button disabled={!isReadyToCapture} onClick={handleCapture}>
-          <Camera className="size-4" /> Capture photo
+          <Camera className="size-4" /> {t.capturePhoto}
         </Button>
       }
     >
       <FaceScanFrame state={guideState} />
-      <FaceScanTopBar active={systemReady && !justCaptured} label={systemReady && hasFace ? SCAN_CATEGORIES[scanCategoryIndex].label : undefined} />
+      <FaceScanTopBar active={systemReady && !justCaptured} label={
+          systemReady && hasFace
+            ? (m.scanCategories[SCAN_CATEGORIES[scanCategoryIndex].key] ?? SCAN_CATEGORIES[scanCategoryIndex].label)
+            : undefined
+        } />
       <FaceScanHighlights anchors={scanAnchors} category={SCAN_CATEGORIES[scanCategoryIndex]} />
       <GuidanceToast message={guidanceToast} />
       <CaptureCountdown value={captureCountdown} />
@@ -1342,7 +1333,7 @@ export function FaceMeshCapture({
         autoPlay
         playsInline
         muted
-        aria-label="Live camera preview"
+        aria-label={t.livePreview}
         className={cn(CAMERA_FEED_CLASS, 'scale-x-[-1]')}
       />
       {/* Offscreen scratch canvases for pixel/lighting sampling — never displayed. */}

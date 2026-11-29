@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 
 import { Progress } from '@/components/ui/progress';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { questionnaireMessages } from '@/lib/i18n/messages/questionnaire';
 
 /**
  * Typeform/Tally-style shell: one question fills the screen at a time —
@@ -38,6 +40,7 @@ export function QuestionFlow({
   center?: boolean;
   children: ReactNode;
 }) {
+  const m = useMessages(questionnaireMessages);
   const progressValue = totalSteps > 0 ? (stepNumber / totalSteps) * 100 : 0;
 
   return (
@@ -46,10 +49,7 @@ export function QuestionFlow({
     >
       <div className="space-y-2">
         {eyebrow ? <p className="text-center text-xs font-medium text-muted-foreground">{eyebrow}</p> : null}
-        <Progress
-          value={progressValue}
-          aria-label={`Question ${stepNumber} of ${totalSteps}`}
-        />
+        <Progress value={progressValue} aria-label={m.questionOf(stepNumber, totalSteps)} />
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           {onBack ? (
             <button
@@ -57,14 +57,12 @@ export function QuestionFlow({
               onClick={onBack}
               className="flex cursor-pointer items-center gap-1 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <ArrowLeft className="size-3.5" aria-hidden="true" /> Previous
+              <ArrowLeft className="size-3.5" aria-hidden="true" /> {m.previous}
             </button>
           ) : (
             <span />
           )}
-          <span>
-            Question {stepNumber} of {totalSteps}
-          </span>
+          <span>{m.questionOf(stepNumber, totalSteps)}</span>
         </div>
       </div>
 

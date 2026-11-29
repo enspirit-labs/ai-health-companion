@@ -1,5 +1,6 @@
 import type {
   AiStructuredOutput,
+  OutputLanguage,
   PinpointContent,
   PulseDifficulty,
   PulseVibe,
@@ -19,6 +20,8 @@ export interface AiReasoningRequest {
   input: Record<string, unknown>;
   /** Captured photos to analyze, for camera-based assessment modules. */
   images?: AiReasoningImage[];
+  /** Language for the user-facing text; English when omitted. */
+  language?: OutputLanguage;
 }
 
 export interface AiSummaryRequest {
@@ -26,6 +29,8 @@ export interface AiSummaryRequest {
   systemPrompt: string;
   /** The score/observations/recommendations to summarize in plain language. */
   input: Record<string, unknown>;
+  /** Language for the summary; English when omitted. */
+  language?: OutputLanguage;
 }
 
 export interface AiSummaryResult {
@@ -44,6 +49,8 @@ export interface AiChatRequest {
   messages: AiChatMessage[];
   /** The user's own wellness data (latest snapshot, recent assessments) to ground answers in. */
   context?: Record<string, unknown>;
+  /** Language for the fixed fallback reply if the output filter blocks the answer. */
+  language?: OutputLanguage;
 }
 
 export interface AiChatResult {
@@ -57,6 +64,8 @@ export interface AiPulseGameRequest {
   difficulty: PulseDifficulty;
   /** System prompt describing the game and how to theme it — DB-backed via AiPromptTemplate, not hardcoded. */
   systemPrompt: string;
+  /** Language for the theme and clues; English when omitted. */
+  language?: OutputLanguage;
 }
 
 export type AiPulseGameResult = PinpointContent;

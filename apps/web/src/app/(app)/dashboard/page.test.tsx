@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 
 import { useCurrentUser, useLogout } from '@/lib/auth/use-auth';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import { useFeatureFlags } from '@/lib/feature-flags/use-feature-flags';
 import {
   useAssessmentHistory,
@@ -256,6 +257,56 @@ describe('DashboardPage', () => {
         block: 'start',
       });
       expect(screen.getByText('Daily streak')).toBeInTheDocument();
+    });
+  });
+
+  describe('language', () => {
+    const SUMMARY = emptySuccess({
+      hasData: true,
+      overallScore: 72,
+      riskLevel: 'LOW',
+      includedTypes: ['FACE'],
+      generatedAt: '2026-11-19T04:40:00.000Z',
+      dimensions: [{ key: 'face', label: 'Face', score: 72 }],
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-11-20T10:00:00'));
+      mockAllQueries(emptySuccess([]));
+      (useDashboardSummary as jest.Mock).mockReturnValue(SUMMARY);
+      (useDashboardStreak as jest.Mock).mockReturnValue(
+        emptySuccess({ currentStreak: 2, completedToday: false, goalDays: 30, totalActiveDays: 5, lapsed: false }),
+      );
+      (useRecommendedAssessment as jest.Mock).mockReturnValue(emptySuccess({ kind: 'ASSESSMENT', type: 'SKIN' }));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      clearSavedLanguage();
+    });
+
+    it('renders in Hindi when Hindi is the saved language', async () => {
+      await renderInLanguage(<DashboardPage />, 'hi');
+
+      expect(screen.getByRole('heading', { name: 'फिर से स्वागत है, Ada' })).toBeInTheDocument();
+      expect(screen.getByText('वेलनेस ट्रेंड')).toBeInTheDocument();
+      expect(screen.getByText('कुल वेलनेस स्कोर')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'चेहरा' })).toHaveAttribute('href', '/assessments/history');
+      expect(screen.getByText('सही राह पर')).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'सब देखें' })).toHaveLength(4);
+      expect(screen.getByRole('link', { name: /आज का चेक-इन/ })).toHaveAttribute('href', '/assessments/daily-pulse');
+      expect(screen.getByRole('link', { name: /आज़माएँ/ })).toHaveAttribute('href', '/assessments/skin');
+      expect(screen.queryByText('Wellness trend')).not.toBeInTheDocument();
+    });
+
+    it('stays in English by default', () => {
+      render(<DashboardPage />);
+
+      expect(screen.getByRole('heading', { name: 'Welcome back, Ada' })).toBeInTheDocument();
+      expect(screen.getByText('Wellness trend')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Face' })).toBeInTheDocument();
+      expect(screen.getAllByRole('link', { name: 'View all' })).toHaveLength(4);
     });
   });
 });

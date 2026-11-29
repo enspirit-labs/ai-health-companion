@@ -1,16 +1,20 @@
+'use client';
+
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { commonMessages } from '@/lib/i18n/messages/common';
 import { cn } from '@/lib/utils';
 
 export function PageHeader({
   title,
   icon: Icon,
   backHref,
-  backLabel = 'Dashboard',
+  backLabel,
   actions,
   description,
   titleAs = 'h1',
@@ -29,13 +33,14 @@ export function PageHeader({
   className?: string;
 }) {
   const Title = titleAs;
+  const m = useMessages(commonMessages);
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
       {backHref ? (
         <Button asChild variant="ghost" size="sm" className="w-fit">
           <Link href={backHref}>
-            <ArrowLeft className="size-4" /> {backLabel}
+            <ArrowLeft className="size-4" /> {backLabel ?? m.back}
           </Link>
         </Button>
       ) : null}

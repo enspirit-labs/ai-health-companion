@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { OUTPUT_LANGUAGE_HEADER, parseOutputLanguage } from '@aidoctor/shared';
 
 import { authenticatedFetch } from '@/lib/api/authenticated-fetch';
 import { backendErrorResponse, noStore } from '@/lib/api/route-helpers';
@@ -21,10 +22,14 @@ async function proxy(req: NextRequest, path: string[]) {
     const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
     const bodyBuffer = hasBody ? await req.arrayBuffer() : undefined;
     const contentType = req.headers.get('content-type');
+    // Only a known language is passed on; anything else reaches the API as English.
+    const language = parseOutputLanguage(req.headers.get(OUTPUT_LANGUAGE_HEADER));
+    const headers: Record<string, string> = { [OUTPUT_LANGUAGE_HEADER]: language };
+    if (contentType) headers['Content-Type'] = contentType;
 
     const result = await authenticatedFetch(`/${path.join('/')}${search}`, {
       method: req.method,
-      headers: contentType ? { 'Content-Type': contentType } : undefined,
+      headers,
       body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
     });
     return noStore(NextResponse.json(result));

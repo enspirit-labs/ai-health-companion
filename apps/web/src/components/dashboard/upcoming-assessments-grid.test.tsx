@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 
 import { useFeatureFlags } from '@/lib/feature-flags/use-feature-flags';
 import { UpcomingAssessmentsGrid } from './upcoming-assessments-grid';
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 
 jest.mock('@/lib/feature-flags/use-feature-flags', () => ({ useFeatureFlags: jest.fn() }));
 
@@ -32,5 +33,22 @@ describe('UpcomingAssessmentsGrid', () => {
     const links = screen.getAllByRole('link', { name: /start/i });
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', '/assessments/voice');
+  });
+});
+
+describe('UpcomingAssessmentsGrid in Hindi', () => {
+  afterEach(() => clearSavedLanguage());
+
+  it('names each assessment and its start button in Hindi', async () => {
+    mockUseFeatureFlags.mockReturnValue({ data: FLAGS_OFF });
+    await renderInLanguage(<UpcomingAssessmentsGrid types={['SKIN']} />, 'hi');
+    expect(screen.getByText('त्वचा की जाँच')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'शुरू करें' })).toHaveAttribute('href', '/assessments/skin');
+  });
+
+  it('shows the all-done empty state in Hindi', async () => {
+    mockUseFeatureFlags.mockReturnValue({ data: FLAGS_OFF });
+    await renderInLanguage(<UpcomingAssessmentsGrid types={[]} />, 'hi');
+    expect(screen.getByRole('status')).toHaveTextContent('आपने सारी जाँचें पूरी कर ली हैं। बहुत बढ़िया!');
   });
 });

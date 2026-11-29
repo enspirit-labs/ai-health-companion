@@ -3,6 +3,8 @@
 import { Lightbulb } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { gamesMessages } from '@/lib/i18n/messages/games';
 
 /**
  * Shows the *reasoning* first and only offers to place the move as a secondary
@@ -13,7 +15,7 @@ export function HintPanel({
   reason,
   onApply,
   onDismiss,
-  applyLabel = 'Place it for me',
+  applyLabel,
 }: {
   reason: string;
   /** Omit for games where a hint has nothing to place (e.g. a clue reveal). */
@@ -21,6 +23,7 @@ export function HintPanel({
   onDismiss: () => void;
   applyLabel?: string;
 }) {
+  const m = useMessages(gamesMessages).hintPanel;
   return (
     <div
       role="status"
@@ -32,11 +35,11 @@ export function HintPanel({
       </div>
       <div className="flex items-center gap-2 self-end">
         <Button variant="ghost" size="sm" onClick={onDismiss}>
-          {onApply ? "I'll do it" : 'Got it'}
+          {onApply ? m.doItMyself : m.gotIt}
         </Button>
         {onApply ? (
           <Button variant="outline" size="sm" onClick={onApply}>
-            {applyLabel}
+            {applyLabel ?? m.placeForMe}
           </Button>
         ) : null}
       </div>

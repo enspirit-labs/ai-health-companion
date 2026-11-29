@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 
+import { clearSavedLanguage, renderInLanguage } from '@/lib/i18n/test-utils';
 import { MockModeBanner } from './mock-mode-banner';
 import { useProviderMode } from '@/lib/provider-mode/use-provider-mode';
 
@@ -29,5 +30,19 @@ describe('MockModeBanner', () => {
     render(<MockModeBanner />);
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  describe('language', () => {
+    afterEach(() => {
+      clearSavedLanguage();
+    });
+
+    it('shows the banner in Hindi when Hindi is the saved language', async () => {
+      mockUseProviderMode.mockReturnValue({ data: { mock: true } });
+      await renderInLanguage(<MockModeBanner />, 'hi');
+
+      expect(screen.getByRole('status')).toHaveTextContent(/^डेमो मोड:/);
+      expect(screen.getByRole('status')).not.toHaveTextContent(/Demo mode/);
+    });
   });
 });

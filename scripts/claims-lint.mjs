@@ -24,7 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const SCAN_TARGETS = [
   { path: 'apps/web/src', exclude: [/\.test\.[jt]sx?$/, /\.spec\.[jt]sx?$/, /\.stories\.[jt]sx?$/, /__tests__/] },
-  { path: 'packages/shared/src', exclude: [/\.test\.[jt]sx?$/, /\.spec\.[jt]sx?$/, /condition-terms\.ts$/] },
+  { path: 'packages/shared/src', exclude: [/\.test\.[jt]sx?$/, /\.spec\.[jt]sx?$/, /condition-terms(?:-hi)?\.ts$/] },
   { path: 'apps/api/prisma/seed.ts', exclude: [] },
 ];
 
@@ -40,11 +40,24 @@ const CONDITIONS = [...readFileSync(join(ROOT, CONDITION_TERMS_FILE), 'utf8').ma
   (match) => match[1].replace(/ /g, '\\s+'),
 );
 
+// Hindi / Hinglish condition names. Devanagari is not a JS "word"
+// character, so whole-word matching uses Unicode letter/mark lookarounds.
+const CONDITION_TERMS_HI_FILE = 'packages/shared/src/condition-terms-hi.ts';
+const CONDITIONS_HI = [...readFileSync(join(ROOT, CONDITION_TERMS_HI_FILE), 'utf8').matchAll(/^\s*'([^']+)',$/gm)].map(
+  (match) => match[1].replace(/[\u093C\u0901\u0902]/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'),
+);
+
 const BANNED_TERMS = [
   { id: 'screening', pattern: /screening/i },
   { id: 'diagnos', pattern: /diagnos/i },
   { id: 'risk level', pattern: /risk[\s-]+level/i },
   { id: 'condition', pattern: new RegExp(`\\b(${CONDITIONS.join('|')})(?:s|es|ic)?\\b`, 'i') },
+  {
+    id: 'condition (Hindi)',
+    pattern: new RegExp(`(?<![\\p{L}\\p{M}])(?:${CONDITIONS_HI.join('|')})(?![\\p{L}\\p{M}])`, 'iu'),
+    // Matched against text with nukta and nasal marks dropped, like the runtime filter.
+    normalize: (text) => text.replace(/[\u093C\u0901\u0902]/g, ''),
+  },
 ];
 
 /**
@@ -64,6 +77,18 @@ const ALLOWLIST = [
     term: 'diagnos',
     text: 'Never diagnose a disease',
     reason: 'CHAT_SYSTEM_GUARDRAIL: the guardrail instructs the model never to diagnose.',
+  },
+  {
+    file: 'packages/shared/src/red-flags.ts',
+    term: 'condition (Hindi)',
+    text: 'दिल का दौरा',
+    reason: 'Crisis detection: matches what a user types to trigger the emergency card; never shown as copy.',
+  },
+  {
+    file: 'packages/shared/src/red-flags.ts',
+    term: 'condition (Hindi)',
+    text: 'हार्ट अटैक',
+    reason: 'Crisis detection: matches what a user types to trigger the emergency card; never shown as copy.',
   },
   {
     file: 'apps/api/prisma/seed.ts',
@@ -309,7 +334,7 @@ function isAllowed(file, termId, text) {
 
 function checkText(file, line, text, hits) {
   for (const term of BANNED_TERMS) {
-    const match = term.pattern.exec(text);
+    const match = term.pattern.exec(term.normalize ? term.normalize(text) : text);
     if (!match || isAllowed(file, term.id, text)) continue;
     const snippet = text.replace(/\s+/g, ' ').trim();
     hits.push({ file, line, term: match[0], snippet: snippet.length > 120 ? `${snippet.slice(0, 117)}...` : snippet });

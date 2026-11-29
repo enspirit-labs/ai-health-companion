@@ -81,9 +81,9 @@ describe('Dashboard (e2e)', () => {
       expect(res.body).toEqual([]);
     });
 
-    it('upcoming assessments lists all 14 types', async () => {
+    it('upcoming assessments lists all 15 types', async () => {
       const res = await get('/api/dashboard/assessments/upcoming').expect(200);
-      expect(res.body).toHaveLength(14);
+      expect(res.body).toHaveLength(15);
     });
 
     it('recent reports is empty', async () => {
@@ -172,7 +172,7 @@ describe('Dashboard (e2e)', () => {
 
     it('upcoming assessments excludes FACE', async () => {
       const res = await get('/api/dashboard/assessments/upcoming').expect(200);
-      expect(res.body).toHaveLength(13);
+      expect(res.body).toHaveLength(14);
       expect(res.body).not.toContain('FACE');
     });
 
@@ -188,7 +188,7 @@ describe('Dashboard (e2e)', () => {
       expect(res.body[0]).toMatchObject({ title: 'Moisturize daily', sourceAssessment: 'FACE' });
     });
 
-    it('streak counts the completed FACE assessment as today — any of the 14 types keeps it alive', async () => {
+    it('streak counts the completed FACE assessment as today — any of the 15 types keeps it alive', async () => {
       const res = await get('/api/dashboard/streak').expect(200);
       expect(res.body).toEqual({ currentStreak: 1, completedToday: true, goalDays: 30, totalActiveDays: 1, lapsed: false });
     });

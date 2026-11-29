@@ -1,5 +1,9 @@
 'use client';
 
+import { OUTPUT_LANGUAGE_HEADER } from '@aidoctor/shared';
+
+import { readStoredLanguage } from '@/lib/i18n/language';
+
 export class ClientApiError extends Error {
   constructor(
     public readonly status: number,
@@ -16,7 +20,12 @@ export class ClientApiError extends Error {
 export async function clientFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      // The AI writes results, reports and puzzles in this language.
+      [OUTPUT_LANGUAGE_HEADER]: readStoredLanguage(),
+      ...init?.headers,
+    },
   });
 
   const body = await res.json().catch(() => null);

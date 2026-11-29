@@ -1,8 +1,12 @@
+'use client';
+
 import { Sparkles } from 'lucide-react';
 import type { AiRecommendation } from '@aidoctor/shared';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { RecommendationsList } from '@/components/reports/recommendations-list';
+import { useMessages } from '@/lib/i18n/language-provider';
+import { reportsMessages } from '@/lib/i18n/messages/reports';
 
 /**
  * Recommendations are the payoff of every assessment — the one thing a user
@@ -11,6 +15,7 @@ import { RecommendationsList } from '@/components/reports/recommendations-list';
  * ring, icon badge) instead of matching its neighbor.
  */
 export function RecommendationsCard({ recommendations }: { recommendations: AiRecommendation[] }) {
+  const t = useMessages(reportsMessages).recommendationsCard;
   if (recommendations.length === 0) return null;
 
   return (
@@ -20,8 +25,8 @@ export function RecommendationsCard({ recommendations }: { recommendations: AiRe
           <Sparkles className="size-5" aria-hidden="true" />
         </div>
         <div className="space-y-0.5">
-          <CardTitle className="text-base">AI Recommendations</CardTitle>
-          <CardDescription>Personalized guidance based on your results</CardDescription>
+          <CardTitle className="text-base">{t.title}</CardTitle>
+          <CardDescription>{t.description}</CardDescription>
         </div>
       </CardHeader>
       <CardContent>
